@@ -21,11 +21,13 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Public-knowledge catalog of Urban Company core categories (InstaHelp excluded per brief)
+# Public-knowledge catalog matching Urban Company's real core categories (InstaHelp excluded per brief)
 CORE_CATEGORIES: dict[str, dict[str, Any]] = {
-    "Home Cleaning": {
-        "short": "Deep clean (bathroom, kitchen, sofa, full home)",
-        "icon": "🧽",
+    "Cleaning & Pest Control": {
+        "short": "Bathroom, kitchen, sofa, full home & pest control",
+        "icon": "🧹",
+        "eta_badge": "Core",
+        "sub_buckets": ["Bathroom & Kitchen Cleaning", "Full Home Deep Cleaning", "Sofa & Carpet Cleaning", "Pest Control"],
         "typical_cycle_days": 150,
         "maid_covers_routine": True,
         "usually_included": [
@@ -36,17 +38,19 @@ CORE_CATEGORIES: dict[str, dict[str, Any]] = {
         "usually_extra": [
             "Interior emptying & cleaning of kitchen/wardrobe cabinets",
             "Heavy oil/grease chimney dismantling or appliance interiors",
-            "Balcony pigeon-net / stubborn paint-stain scraping",
+            "Separate pest gel / termite drilling unless added to cart",
         ],
         "common_clubbing_pairs": [
             "Sofa / mattress shampooing (uses machine extraction daily maids lack)",
             "Kitchen chimney & exhaust degreasing",
-            "Bathroom hard-water descaling & silicone re-sealing",
+            "Bathroom hard-water descaling or kitchen gel pest control (after cleaning)",
         ],
     },
-    "Plumbing, Electrical & Carpentry": {
-        "short": "Taps, leaks, switches, fans, minor fittings",
+    "Electrician, Plumber & Carpenter": {
+        "short": "Taps, leaks, switches, fans, fittings & repairs",
         "icon": "🔧",
+        "eta_badge": "Core",
+        "sub_buckets": ["Plumbing (Taps, Pipes, Basin)", "Electrical (Switches, Fans, Lights)", "Carpentry (Hinges, Locks, Doors)"],
         "typical_cycle_days": 90,
         "maid_covers_routine": False,
         "usually_included": [
@@ -63,8 +67,10 @@ CORE_CATEGORIES: dict[str, dict[str, Any]] = {
         ],
     },
     "AC & Appliance Repair": {
-        "short": "AC jet service, RO purifier, washing machine, fridge, geyser",
+        "short": "AC foam-jet service, RO, washing machine, fridge, geyser",
         "icon": "❄️",
+        "eta_badge": "Core",
+        "sub_buckets": ["AC Service & Repair", "Washing Machine", "Water Purifier (RO)", "Kitchen Chimney & Geyser"],
         "typical_cycle_days": 180,
         "maid_covers_routine": False,
         "usually_included": [
@@ -80,9 +86,11 @@ CORE_CATEGORIES: dict[str, dict[str, Any]] = {
             "Pair RO filter check with kitchen chimney degreasing",
         ],
     },
-    "Painting & Wall Care": {
-        "short": "Peeling putty, wall dampness touch-up, room repainting",
+    "Painting & Upgrade": {
+        "short": "Peeling putty, wall dampness touch-up, room painting",
         "icon": "🎨",
+        "eta_badge": "",
+        "sub_buckets": ["Wall Putty & Touch-Up", "Room / Full Home Painting", "Waterproofing Assessment"],
         "typical_cycle_days": 365,
         "maid_covers_routine": False,
         "usually_included": [
@@ -98,37 +106,55 @@ CORE_CATEGORIES: dict[str, dict[str, Any]] = {
             "Pair post-paint dust cleanup with deep cleaning after drying",
         ],
     },
-    "Pest Control": {
-        "short": "Cockroach gel, ant/termite treatment, kitchen pest shield",
-        "icon": "🛡️",
-        "typical_cycle_days": 180,
+    "Wall Makeover": {
+        "short": "Wall panels, accent textures, damp-cover finishes",
+        "icon": "🧱",
+        "eta_badge": "",
+        "sub_buckets": ["Accent Wall Panels", "Texture Finish", "Living Room Refresh"],
+        "typical_cycle_days": 365,
         "maid_covers_routine": False,
         "usually_included": [
-            "Odorless gel baiting in kitchen hinges, sinks, and drainage corners",
-            "Follow-up guidance on post-treatment wiping boundaries",
+            "Design consultation, wall measurement, and surface readiness check",
         ],
         "usually_extra": [
-            "Bedbug or termite drilling treatment (separate specialized scope)",
-            "Full-home spraying beyond kitchen/bathroom zones",
+            "Dampness repair/waterproofing or electrical point shifting before paneling",
         ],
         "common_clubbing_pairs": [
-            "Schedule kitchen deep cleaning BEFORE gel pest control (never wash gel away right after)",
-            "Pair drainage/sink-pipe seal check to stop entry points",
+            "Verify zero active wall seepage before panel installation",
         ],
     },
-    "Salon & Grooming": {
-        "short": "At-home haircut, grooming, skincare, spa",
-        "icon": "✂️",
+    "Women's Salon & Spa": {
+        "short": "At-home salon, grooming, facial, waxing & spa",
+        "icon": "💆‍♀️",
+        "eta_badge": "Core",
+        "sub_buckets": ["Salon Classic / Prime", "Spa & Massage", "Hair & Skincare"],
         "typical_cycle_days": 45,
         "maid_covers_routine": False,
         "usually_included": [
             "Single-use hygiene consumables, sanitized tools, and post-session cleanup",
         ],
         "usually_extra": [
-            "Add-on treatments, premium brand upgrades, or extra family members",
+            "Add-on treatments, brand upgrades, or extra family members",
         ],
         "common_clubbing_pairs": [
-            "Bundle routine grooming + skincare/head massage in one slot before events/festivals",
+            "Bundle routine grooming + skincare/massage in one slot before events/festivals",
+        ],
+    },
+    "Men's Salon & Massage": {
+        "short": "Haircut, beard grooming, detox facial & massage",
+        "icon": "✂️",
+        "eta_badge": "Core",
+        "sub_buckets": ["Haircut & Beard", "Massage & Stress Relief", "Cleanup & Pedicure"],
+        "typical_cycle_days": 40,
+        "maid_covers_routine": False,
+        "usually_included": [
+            "Sanitized tools, disposable cape, and post-haircut floor cleanup",
+        ],
+        "usually_extra": [
+            "Add-on head massage, detan, or styling treatments",
+        ],
+        "common_clubbing_pairs": [
+            "Pair haircut with quick detan or head massage before weekends/events",
         ],
     },
 }
@@ -148,7 +174,7 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
         "update_custom_note": "Only want to know what related services can be clubbed when I book.",
         "past_bookings": [
             {
-                "category": "Home Cleaning",
+                "category": "Cleaning & Pest Control",
                 "service": "Full Home Deep Cleaning",
                 "days_ago": 110,
                 "included_note": "Floors, bathrooms, fans, exterior kitchen wipe.",
@@ -172,7 +198,7 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
         "update_custom_note": "Personalize strictly from my past bookings — zero sales calls.",
         "past_bookings": [
             {
-                "category": "Home Cleaning",
+                "category": "Cleaning & Pest Control",
                 "service": "Full Home Deep Cleaning (Visit 1 of 2)",
                 "days_ago": 65,
                 "included_note": "Floors, bathrooms, kitchen counter, exterior cabinet wipe.",
@@ -180,7 +206,7 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
                 "pro_note": "Good overall; had minor missed corners fixed after follow-up.",
             },
             {
-                "category": "Home Cleaning",
+                "category": "Cleaning & Pest Control",
                 "service": "Bathroom Maintenance Clean",
                 "days_ago": 25,
                 "included_note": "Tiles, WC, mirror, tap descaling.",
@@ -204,7 +230,7 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
         "update_custom_note": "Only booking alerts — zero generic discount pushes.",
         "past_bookings": [
             {
-                "category": "Home Cleaning",
+                "category": "Cleaning & Pest Control",
                 "service": "Bathroom & Deep Clean",
                 "days_ago": 20,
                 "included_note": "Machine deep clean with professional chemicals.",
@@ -236,8 +262,8 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
         "update_custom_note": "",
         "past_bookings": [
             {
-                "category": "Home Cleaning",
-                "service": "Bathroom / Home Deep Clean",
+                "category": "Cleaning & Pest Control",
+                "service": "Bathroom & Kitchen Deep Clean",
                 "days_ago": 45,
                 "included_note": "Standard machine deep clean.",
                 "excluded_note": "Appliance interiors excluded.",
@@ -438,7 +464,7 @@ def _fallback_response(
     msg = user_message.lower()
     has_maid = "yes" in str(state.get("daily_maid", "")).lower()
     recent_clean = any(
-        b.get("category") == "Home Cleaning" and int(b.get("days_ago", 999)) <= 45
+        b.get("category") == "Cleaning & Pest Control" and int(b.get("days_ago", 999)) <= 45
         for b in state.get("past_bookings", [])
     )
 
@@ -448,7 +474,7 @@ def _fallback_response(
             "args": {
                 "headline": "Wall / Surface Issue Identified (Offline Fallback)",
                 "what_photo_shows": "Uploaded home issue photo (live Gemini Vision unavailable: " + reason + ").",
-                "matched_uc_category": "Painting & Wall Care",
+                "matched_uc_category": "Painting & Upgrade",
                 "matched_service": "Wall Putty & Dampness Touch-Up Inspection",
                 "book_club_or_skip": "CLUB_WITH_OTHER_TASKS",
                 "safe_quick_check_first": "Check if the wall feels damp after rain or near a bathroom pipe before repainting.",
@@ -606,6 +632,8 @@ def run_homepulse_agent(
 
 def get_contextual_service_tip(category: str, state: dict[str, Any]) -> dict[str, Any]:
     """Instant, zero-latency contextual preview when user clicks/hovers a service on the UC Home screen."""
+    if category not in CORE_CATEGORIES:
+        category = next(iter(CORE_CATEGORIES.keys()))
     info = CORE_CATEGORIES[category]
     has_maid = "yes" in str(state.get("daily_maid", "")).lower()
     appliances = set(state.get("appliances", []))
@@ -628,16 +656,16 @@ def get_contextual_service_tip(category: str, state: dict[str, Any]) -> dict[str
             "suggested_prompt": f"I completed {recent_same[0]['service']} {days} days ago. Do I actually need anything in {category} right now, or should I skip?",
         }
 
-    if category == "Home Cleaning":
+    if category == "Cleaning & Pest Control":
         maid_note = (
-            "Since you have a daily maid, skip basic sweeping/mopping and focus only on machine-level deep tasks."
+            "Since you have a daily maid, skip basic sweeping/mopping and focus only on machine-level deep tasks (Bathroom & Kitchen, Sofa, or Full Home)."
             if has_maid
-            else "Since you don't have a daily maid, a bundled full-home deep clean saves the most effort."
+            else "Since you don't have a daily maid, a bundled Bathroom & Kitchen or Full Home Deep Clean saves the most effort."
         )
         pair_hint = (
             "Kitchen Chimney / AC Filter Check"
             if ("Kitchen Chimney" in appliances or "AC" in appliances)
-            else "Sofa Shampooing or Bathroom Descaling"
+            else "Sofa Shampooing or Kitchen Pest Control"
         )
         past_note = f" (Your last clean was {older_same[0]['days_ago']} days ago.)" if older_same else ""
         return {
@@ -648,7 +676,7 @@ def get_contextual_service_tip(category: str, state: dict[str, Any]) -> dict[str
             "suggested_prompt": f"I'm planning {category} soon ({state.get('season')}). Based on my home setup and past bookings, what related tasks make sense to club, and what should I skip?",
         }
 
-    if category == "Plumbing, Electrical & Carpentry":
+    if category == "Electrician, Plumber & Carpenter":
         chores = state.get("pending_chores", [])
         if chores:
             return {
@@ -656,7 +684,7 @@ def get_contextual_service_tip(category: str, state: dict[str, Any]) -> dict[str
                 "badge_tone": "club",
                 "message": f"You already saved: <strong>{', '.join(chores[:2])}</strong>. Combine 2–3 small fixes in one visit so standalone visit overhead makes sense.",
                 "club_idea": "Always confirm spare-part costs separately before approving on-site replacements.",
-                "suggested_prompt": f"I have these pending chores: {', '.join(chores)}. Should I book Plumbing/Electrical now or wait to club more tasks?",
+                "suggested_prompt": f"I have these pending chores: {', '.join(chores)}. Should I book Electrician, Plumber & Carpenter now or wait to club more tasks?",
             }
         return {
             "badge": "Small-Job Restraint Check",
@@ -666,13 +694,13 @@ def get_contextual_service_tip(category: str, state: dict[str, Any]) -> dict[str
             "suggested_prompt": "Just one kitchen tap is dripping slowly. Is it worth booking Urban Company right now?",
         }
 
-    if category == "Painting & Wall Care":
+    if category in ("Painting & Upgrade", "Wall Makeover"):
         return {
             "badge": "Snap a Photo First",
             "badge_tone": "photo",
-            "message": "Not sure if peeling paint or wall putty needs a quick touch-up or waterproofing? Snap a photo in HomePulse AI to match the right scope first.",
+            "message": "Not sure if peeling paint or wall putty needs Painting & Upgrade or a Wall Makeover? Snap a photo in HomePulse AI to match the exact bucket first.",
             "club_idea": f"Key exclusion to check upfront: {info['usually_extra'][0]}.",
-            "suggested_prompt": "A small patch of wall paint and putty is peeling near my balcony. Which exact service do I need, and what should I check before booking?",
+            "suggested_prompt": "A small patch of wall paint and putty is peeling near my balcony. Should I pick Painting & Upgrade or Wall Makeover, and what should I check before booking?",
         }
 
     return {

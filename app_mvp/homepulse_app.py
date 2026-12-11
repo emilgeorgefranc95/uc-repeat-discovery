@@ -1,8 +1,9 @@
-"""UC HomePulse AI — Customer-Side Home Context & Cross-Category Concierge (Part 5 MVP).
+"""UC HomePulse AI — Authentic Urban Company Mobile-App Prototype (Part 5 MVP).
 
 Independent PM product-discovery prototype (no affiliation with Urban Company).
-- 100% customer-side: zero discounts/coupons, zero partner ops, zero UC scraping/account actions.
-- Zero personal identifiers; color-blind-safe indigo/teal/amber/slate palette.
+- True 430px mobile-app viewport styled after Urban Company's real mobile app.
+- 100% customer-side: zero discounts/coupons, zero InstaHelp, zero partner ops,
+  zero UC scraping or account actions, zero personal names.
 """
 
 from __future__ import annotations
@@ -14,7 +15,6 @@ from typing import Any
 
 import streamlit as st
 
-# Ensure local imports work both locally and on Streamlit Cloud
 APP_DIR = Path(__file__).resolve().parent
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
@@ -28,106 +28,242 @@ from agent_engine import (  # noqa: E402
 )
 
 st.set_page_config(
-    page_title="UC HomePulse AI — Home Service Helper",
+    page_title="Urban Company · HomePulse AI",
     page_icon="🏠",
-    layout="wide",
-    initial_sidebar_state="expanded",
+    layout="centered",
+    initial_sidebar_state="collapsed",
 )
 
-# Clean Urban-Company-inspired consumer styling (color-blind safe: Obsidian, Indigo, Teal, Amber)
+# Authentic Urban Company Mobile Phone Shell CSS (430px centered iPhone viewport)
 st.markdown(
     """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
-.block-container { padding-top: 2.6rem; padding-bottom: 2.5rem; max-width: 1120px; }
-div.stButton > button p { white-space: normal !important; line-height: 1.25 !important; text-align: center; }
-.trace-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.65rem; margin-bottom: 0.6rem; }
-.trace-box { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 0.55rem 0.75rem; }
-.trace-lbl { font-size: 0.72rem; color: #64748B; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
-.trace-val { font-size: 0.88rem; color: #0F172A; font-weight: 700; margin-top: 0.15rem; word-break: break-word; }
 
-.uc-topbar {
-    background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+html, body, [class*="css"] {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* Soft outer studio canvas so the mobile phone stands out cleanly on desktop */
+.stApp {
+    background: #E8ECF2;
+}
+
+/* Constrain the main app canvas into an authentic 430px mobile phone frame (Streamlit 1.67+) */
+[data-testid="stMainBlockContainer"],
+section.main > div.block-container {
+    max-width: 432px !important;
+    width: 100% !important;
+    margin: 2.2rem auto 2.5rem auto !important;
+    padding: 0.85rem 0.9rem 1.4rem 0.9rem !important;
+    background: #FFFFFF !important;
+    border-radius: 38px !important;
+    border: 10px solid #111827 !important;
+    box-shadow: 0 28px 65px rgba(15, 23, 42, 0.24) !important;
+}
+[data-testid="stHeader"] {
+    background: transparent !important;
+}
+
+/* Keep buttons crisp, mobile-sized, and never clipped with ugly ellipsis */
+div.stButton > button {
+    border-radius: 14px !important;
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    padding: 0.45rem 0.4rem !important;
+    min-height: 2.35rem !important;
+    border: 1px solid #E5E7EB !important;
+    background: #F6F6F9 !important;
+    color: #111827 !important;
+    transition: all 0.14s ease !important;
+}
+div.stButton > button:hover {
+    border-color: #6E42E5 !important;
+    background: #F3EEFF !important;
+    color: #4C1D95 !important;
+}
+div.stButton > button[kind="primary"] {
+    background: #6E42E5 !important;
+    border-color: #6E42E5 !important;
+    color: #FFFFFF !important;
+}
+div.stButton > button[kind="primary"]:hover {
+    background: #5B2ED6 !important;
+    border-color: #5B2ED6 !important;
+    color: #FFFFFF !important;
+}
+div.stButton > button p {
+    white-space: normal !important;
+    line-height: 1.2 !important;
+    text-align: center !important;
+    font-size: 0.75rem !important;
+}
+
+/* Phone notch & UC signature purple header */
+.uc-phone-notch {
+    width: 104px;
+    height: 18px;
+    background: #111827;
+    border-radius: 999px;
+    margin: 0 auto 0.55rem auto;
+}
+.uc-hero {
+    background: linear-gradient(160deg, #7B5CE6 0%, #9376F0 100%);
     color: #FFFFFF;
-    padding: 1.15rem 1.4rem;
-    border-radius: 16px;
-    margin-bottom: 1rem;
+    border-radius: 22px;
+    padding: 0.85rem 0.95rem 1.0rem 0.95rem;
+    margin-bottom: 0.85rem;
+}
+.uc-status-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    font-weight: 700;
+    opacity: 0.92;
+    margin-bottom: 0.55rem;
+}
+.uc-loc-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 0.75rem;
+    margin-bottom: 0.65rem;
 }
-.uc-brand { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; }
-.uc-sub { font-size: 0.84rem; color: #CBD5E1; margin-top: 0.15rem; }
-.uc-pill {
-    background: rgba(99, 102, 241, 0.22);
-    border: 1px solid rgba(129, 140, 248, 0.55);
-    color: #E0E7FF;
-    padding: 0.32rem 0.75rem;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
+.uc-loc-title { font-size: 0.95rem; font-weight: 800; letter-spacing: -0.01em; }
+.uc-loc-sub { font-size: 0.75rem; color: #EDE9FE; }
+.uc-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.92);
+    color: #1E293B;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.9rem;
+    font-weight: 700;
 }
-
-.hp-card {
+.uc-search-fake {
     background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 14px;
-    padding: 1.05rem 1.2rem;
-    margin-bottom: 0.85rem;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    color: #64748B;
+    border-radius: 999px;
+    padding: 0.52rem 0.85rem;
+    font-size: 0.82rem;
+    margin-bottom: 0.75rem;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
 }
-.hp-card-indigo {
-    background: #F8FAFF;
-    border: 1px solid #C7D2FE;
-    border-left: 4px solid #4F46E5;
+.uc-hp-banner {
+    background: rgba(15, 23, 42, 0.24);
+    border: 1px solid rgba(255, 255, 255, 0.28);
     border-radius: 14px;
-    padding: 1.05rem 1.2rem;
-    margin-bottom: 0.85rem;
+    padding: 0.65rem 0.8rem;
 }
-.hp-card-teal {
+.uc-hp-banner-title { font-size: 0.86rem; font-weight: 700; color: #FFFFFF; margin-bottom: 0.15rem; }
+.uc-hp-banner-sub { font-size: 0.74rem; color: #EDE9FE; line-height: 1.3; }
+
+.uc-sec-hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 0.85rem 0 0.4rem 0;
+}
+.uc-sec-title { font-size: 0.98rem; font-weight: 800; color: #111827; letter-spacing: -0.01em; }
+.uc-sec-sub { font-size: 0.74rem; color: #64748B; margin-bottom: 0.45rem; }
+.uc-sec-link { font-size: 0.76rem; font-weight: 600; color: #6E42E5; }
+
+/* Mobile cards */
+.m-card {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 16px;
+    padding: 0.85rem 0.9rem;
+    margin-bottom: 0.65rem;
+}
+.m-card-violet {
+    background: #FAF8FF;
+    border: 1px solid #DDD6FE;
+    border-left: 4px solid #6E42E5;
+    border-radius: 16px;
+    padding: 0.85rem 0.9rem;
+    margin-bottom: 0.65rem;
+}
+.m-card-teal {
     background: #F0FDFA;
     border: 1px solid #99F6E4;
     border-left: 4px solid #0D9488;
-    border-radius: 14px;
-    padding: 1.05rem 1.2rem;
-    margin-bottom: 0.85rem;
+    border-radius: 16px;
+    padding: 0.85rem 0.9rem;
+    margin-bottom: 0.65rem;
 }
-.hp-card-amber {
+.m-card-amber {
     background: #FFFBEB;
     border: 1px solid #FDE68A;
     border-left: 4px solid #D97706;
-    border-radius: 14px;
-    padding: 1.05rem 1.2rem;
-    margin-bottom: 0.85rem;
+    border-radius: 16px;
+    padding: 0.85rem 0.9rem;
+    margin-bottom: 0.65rem;
 }
-
-.hp-badge {
+.m-pill {
     display: inline-block;
-    padding: 0.2rem 0.65rem;
+    padding: 0.16rem 0.55rem;
     border-radius: 999px;
-    font-size: 0.74rem;
+    font-size: 0.68rem;
     font-weight: 700;
-    letter-spacing: 0.01em;
-    margin-bottom: 0.45rem;
+    margin-bottom: 0.35rem;
 }
-.badge-indigo { background: #E0E7FF; color: #3730A3; }
-.badge-teal   { background: #CCFBF1; color: #115E59; }
-.badge-amber  { background: #FEF3C7; color: #92400E; }
-.badge-slate  { background: #E2E8F0; color: #334155; }
+.pill-violet { background: #EDE9FE; color: #5B21B6; }
+.pill-teal   { background: #CCFBF1; color: #115E59; }
+.pill-amber  { background: #FEF3C7; color: #92400E; }
+.pill-slate  { background: #F1F5F9; color: #334155; }
 
-.hp-muted { color: #475569; font-size: 0.88rem; }
-.hp-small { color: #64748B; font-size: 0.80rem; }
-.hp-h3 { font-size: 1.05rem; font-weight: 700; color: #0F172A; margin: 0 0 0.35rem 0; }
-.hp-quote-strip {
-    background: #F1F5F9;
+.m-h3 { font-size: 0.92rem; font-weight: 700; color: #0F172A; margin: 0 0 0.28rem 0; line-height: 1.28; }
+.m-body { font-size: 0.81rem; color: #334155; line-height: 1.42; margin: 0 0 0.35rem 0; }
+.m-small { font-size: 0.74rem; color: #64748B; line-height: 1.35; margin: 0.15rem 0; }
+
+/* Rebook & Native compact strips */
+.mini-strip {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.45rem;
+    margin-bottom: 0.5rem;
+}
+.mini-tile {
+    background: #F6F6F9;
+    border: 1px solid #ECEEF2;
+    border-radius: 14px;
+    padding: 0.6rem 0.4rem;
+    text-align: center;
+}
+.mini-tile-icon { font-size: 1.25rem; margin-bottom: 0.2rem; }
+.mini-tile-txt { font-size: 0.68rem; font-weight: 600; color: #1E293B; line-height: 1.2; }
+
+/* Bottom dock divider */
+.uc-dock-wrap {
+    margin-top: 1.0rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid #E5E7EB;
+}
+.trace-stack {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
+}
+.trace-row {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
     border-radius: 10px;
-    padding: 0.65rem 0.9rem;
-    font-size: 0.84rem;
-    color: #334155;
-    margin-top: 0.5rem;
+    padding: 0.42rem 0.65rem;
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.75rem;
+}
+.trace-k { color: #64748B; font-weight: 600; }
+.trace-v { color: #0F172A; font-weight: 700; text-align: right; }
+.mentor-hint {
+    text-align: center;
+    font-size: 0.71rem;
+    color: #64748B;
+    margin-top: 0.45rem;
 }
 </style>
 """,
@@ -140,8 +276,8 @@ def init_state(persona_key: str = "Persona A: Lapsed Cleaning (2BHK · 110d ago)
     st.session_state["persona_key"] = persona_key
     st.session_state["home_state"] = base
     st.session_state["active_screen"] = "UC Home"
-    st.session_state["selected_category"] = "Home Cleaning"
-    st.session_state["checkin_consent"] = None  # None | "yes" | "no"
+    st.session_state["selected_category"] = "Cleaning & Pest Control"
+    st.session_state["checkin_consent"] = None
     st.session_state["checkin_saved"] = False
     st.session_state["prefill_prompt"] = ""
     st.session_state["last_result"] = None
@@ -189,61 +325,58 @@ def render_agent_result(res: dict[str, Any]) -> None:
     if tool == "advise_no_booking_needed":
         vtype = args.get("verdict_type", "SKIP_NOT_NEEDED")
         badge_map = {
-            "SKIP_NOT_NEEDED": "Honest Restraint · No Booking Needed",
-            "TRY_DIY_FIRST": "Try Quick DIY Check First · Don't Pay Yet",
-            "SAVE_TO_CLUB_LATER": "Hold Off · Save to Club With Other Chores",
+            "SKIP_NOT_NEEDED": "Honest Restraint · Skip Booking",
+            "TRY_DIY_FIRST": "Try Quick DIY Check First",
+            "SAVE_TO_CLUB_LATER": "Hold Off · Save to Club Later",
         }
         st.markdown(
             f"""
-<div class="hp-card-teal">
-  <span class="hp-badge badge-teal">{badge_map.get(vtype, 'Honest Skip — No Booking Needed')}</span>
-  <div class="hp-h3">{args.get('headline', 'No booking needed right now')}</div>
-  <p style="margin:0.3rem 0 0.55rem 0; color:#1E293B;">{args.get('plain_explanation', '')}</p>
-  <div class="hp-quote-strip"><strong>Recommended Next Step:</strong> {args.get('diy_or_next_step', '')}</div>
+<div class="m-card-teal">
+  <span class="m-pill pill-teal">{badge_map.get(vtype, 'No Booking Needed')}</span>
+  <div class="m-h3">{args.get('headline', 'No booking needed right now')}</div>
+  <p class="m-body">{args.get('plain_explanation', '')}</p>
+  <p class="m-small"><strong>Next step:</strong> {args.get('diy_or_next_step', '')}</p>
 </div>
 """,
             unsafe_allow_html=True,
         )
         chore = (args.get("suggested_chore_to_save") or "").strip()
         if chore:
-            if st.button(f"➕ Save '{chore}' to My Pending Chores List", key=f"save_chore_{chore[:20]}_{st.session_state['telemetry']['total_runs']}"):
+            if st.button(f"➕ Save '{chore}' to Pending Chores", use_container_width=True, key=f"save_chore_{st.session_state['telemetry']['total_runs']}"):
                 if chore not in st.session_state["home_state"]["pending_chores"]:
                     st.session_state["home_state"]["pending_chores"].append(chore)
-                    st.success(f"Saved '{chore}' to your Pending Chores list. We'll help you club it once 2–3 small tasks add up!")
+                    st.success(f"Saved '{chore}' to your Pending Chores list.")
                 else:
                     st.info("Already in your Pending Chores list.")
 
     elif tool == "plan_smart_clubbing":
         st.markdown(
             f"""
-<div class="hp-card-indigo">
-  <span class="hp-badge badge-indigo">Smart Cross-Category Clubbing Plan · Zero Discounts</span>
-  <div class="hp-h3">{args.get('headline', 'Relevant Services Worth Clubbing')}</div>
+<div class="m-card-violet">
+  <span class="m-pill pill-violet">Smart Clubbing Plan · Zero Discounts</span>
+  <div class="m-h3">{args.get('headline', 'Relevant Services Worth Clubbing')}</div>
 </div>
 """,
             unsafe_allow_html=True,
         )
-        items = args.get("recommended_club_items") or []
-        cols = st.columns(max(1, min(2, len(items))))
-        for idx, item in enumerate(items[:2]):
-            with cols[idx]:
-                st.markdown(
-                    f"""
-<div class="hp-card">
-  <span class="hp-badge badge-slate">{item.get('category', 'Core Service')}</span>
-  <div class="hp-h3">{item.get('service_name', '')}</div>
-  <p style="font-size:0.9rem; color:#1E293B; margin-bottom:0.5rem;"><strong>Why this fits your home:</strong> {item.get('why_it_fits_your_home', '')}</p>
-  <p class="hp-small" style="margin:0.2rem 0;"><strong>Usually included:</strong> {item.get('usually_included', '')}</p>
-  <p class="hp-small" style="margin:0.2rem 0;"><strong>Usually extra (verify upfront):</strong> {item.get('usually_extra', '')}</p>
+        for item in (args.get("recommended_club_items") or [])[:2]:
+            st.markdown(
+                f"""
+<div class="m-card">
+  <span class="m-pill pill-slate">{item.get('category', 'Core Service')}</span>
+  <div class="m-h3">{item.get('service_name', '')}</div>
+  <p class="m-body"><strong>Why this fits your home:</strong> {item.get('why_it_fits_your_home', '')}</p>
+  <p class="m-small"><strong>Usually included:</strong> {item.get('usually_included', '')}</p>
+  <p class="m-small"><strong>Usually extra:</strong> {item.get('usually_extra', '')}</p>
 </div>
 """,
-                    unsafe_allow_html=True,
-                )
+                unsafe_allow_html=True,
+            )
         st.markdown(
             f"""
-<div class="hp-card-teal">
-  <p style="margin:0 0 0.35rem 0; font-size:0.88rem;"><strong>Intentionally Skipped (Zero Over-Nudging):</strong> {args.get('intentionally_skipped', '')}</p>
-  <p style="margin:0; font-size:0.88rem;"><strong>Before the Pro Arrives:</strong> {args.get('before_pro_arrives_tip', '')}</p>
+<div class="m-card-teal">
+  <p class="m-small" style="color:#0F172A;"><strong>Intentionally Skipped:</strong> {args.get('intentionally_skipped', '')}</p>
+  <p class="m-small" style="color:#0F172A;"><strong>Before Pro Arrives:</strong> {args.get('before_pro_arrives_tip', '')}</p>
 </div>
 """,
             unsafe_allow_html=True,
@@ -252,33 +385,30 @@ def render_agent_result(res: dict[str, Any]) -> None:
     elif tool == "recommend_cross_category_next":
         st.markdown(
             f"""
-<div class="hp-card-indigo">
-  <span class="hp-badge badge-indigo">History-Aware Next Service Suggestions</span>
-  <div class="hp-h3">{args.get('headline', 'Relevant Gaps for Your Home')}</div>
+<div class="m-card-violet">
+  <span class="m-pill pill-violet">History-Aware Next Service Ideas</span>
+  <div class="m-h3">{args.get('headline', 'Relevant Gaps for Your Home')}</div>
 </div>
 """,
             unsafe_allow_html=True,
         )
-        recs = args.get("recommendations") or []
-        cols = st.columns(max(1, min(2, len(recs))))
-        for idx, item in enumerate(recs[:2]):
-            with cols[idx]:
-                st.markdown(
-                    f"""
-<div class="hp-card">
-  <span class="hp-badge badge-slate">{item.get('category', 'Core Service')}</span>
-  <div class="hp-h3">{item.get('service_name', '')}</div>
-  <p style="font-size:0.9rem; color:#1E293B; margin-bottom:0.5rem;"><strong>Why now for your home:</strong> {item.get('why_now', '')}</p>
-  <p class="hp-small" style="margin:0.2rem 0;"><strong>Usually included:</strong> {item.get('usually_included', '')}</p>
-  <p class="hp-small" style="margin:0.2rem 0;"><strong>Usually extra (verify upfront):</strong> {item.get('usually_extra', '')}</p>
+        for item in (args.get("recommendations") or [])[:2]:
+            st.markdown(
+                f"""
+<div class="m-card">
+  <span class="m-pill pill-slate">{item.get('category', 'Core Service')}</span>
+  <div class="m-h3">{item.get('service_name', '')}</div>
+  <p class="m-body"><strong>Why now:</strong> {item.get('why_now', '')}</p>
+  <p class="m-small"><strong>Usually included:</strong> {item.get('usually_included', '')}</p>
+  <p class="m-small"><strong>Usually extra:</strong> {item.get('usually_extra', '')}</p>
 </div>
 """,
-                    unsafe_allow_html=True,
-                )
+                unsafe_allow_html=True,
+            )
         st.markdown(
             f"""
-<div class="hp-card-teal">
-  <p style="margin:0; font-size:0.88rem;"><strong>Intentionally Skipped (No Spam):</strong> {args.get('intentionally_skipped', '')}</p>
+<div class="m-card-teal">
+  <p class="m-small" style="color:#0F172A;"><strong>Intentionally Skipped (Zero Spam):</strong> {args.get('intentionally_skipped', '')}</p>
 </div>
 """,
             unsafe_allow_html=True,
@@ -287,88 +417,64 @@ def render_agent_result(res: dict[str, Any]) -> None:
     elif tool == "identify_issue_from_photo":
         verdict = args.get("book_club_or_skip", "BOOK_STANDALONE")
         v_map = {
-            "BOOK_STANDALONE": ("Photo Match · Worth Booking Directly", "badge-indigo", "hp-card-indigo"),
-            "CLUB_WITH_OTHER_TASKS": ("Photo Match · Best Clubbed With Other Chores", "badge-amber", "hp-card-amber"),
-            "TRY_DIY_OR_SKIP": ("Photo Check · Try Quick DIY First / Skip Booking", "badge-teal", "hp-card-teal"),
+            "BOOK_STANDALONE": ("Photo Match · Worth Booking Directly", "pill-violet", "m-card-violet"),
+            "CLUB_WITH_OTHER_TASKS": ("Photo Match · Best Clubbed With Other Chores", "pill-amber", "m-card-amber"),
+            "TRY_DIY_OR_SKIP": ("Photo Check · Try Quick DIY / Skip Booking", "pill-teal", "m-card-teal"),
         }
-        b_label, b_cls, c_cls = v_map.get(verdict, ("Photo Match Found", "badge-indigo", "hp-card-indigo"))
+        b_label, b_cls, c_cls = v_map.get(verdict, ("Photo Match Found", "pill-violet", "m-card-violet"))
         st.markdown(
             f"""
 <div class="{c_cls}">
-  <span class="hp-badge {b_cls}">{b_label}</span>
-  <div class="hp-h3">{args.get('headline', 'Home Issue Identified')}</div>
-  <p style="margin:0.3rem 0; color:#1E293B;"><strong>What the photo shows:</strong> {args.get('what_photo_shows', '')}</p>
-  <p style="margin:0.3rem 0; color:#0F172A;"><strong>Matched UC Core Category:</strong> {args.get('matched_uc_category', '')} &rarr; <strong>{args.get('matched_service', '')}</strong></p>
+  <span class="m-pill {b_cls}">{b_label}</span>
+  <div class="m-h3">{args.get('headline', 'Home Issue Identified')}</div>
+  <p class="m-body"><strong>What the photo shows:</strong> {args.get('what_photo_shows', '')}</p>
+  <p class="m-body"><strong>Matched UC Bucket:</strong> {args.get('matched_uc_category', '')} &rarr; <strong>{args.get('matched_service', '')}</strong></p>
 </div>
-""",
-            unsafe_allow_html=True,
-        )
-        c1, c2 = st.columns(2)
-        with c1:
-            st.markdown(
-                f"""
-<div class="hp-card">
-  <div class="hp-h3">1. Safe Quick Check Before Paying</div>
-  <p style="font-size:0.88rem; color:#1E293B; margin:0;">{args.get('safe_quick_check_first', '')}</p>
-</div>
-""",
-                unsafe_allow_html=True,
-            )
-        with c2:
-            st.markdown(
-                f"""
-<div class="hp-card">
-  <div class="hp-h3">2. Smart Clubbing Idea</div>
-  <p style="font-size:0.88rem; color:#1E293B; margin:0;">{args.get('smart_clubbing_idea', '')}</p>
-</div>
-""",
-                unsafe_allow_html=True,
-            )
-        st.markdown(
-            f"""
-<div class="hp-card">
-  <p class="hp-small" style="margin:0.15rem 0;"><strong>Usually included:</strong> {args.get('usually_included', '')}</p>
-  <p class="hp-small" style="margin:0.15rem 0;"><strong>Usually extra (confirm upfront before approving quote):</strong> {args.get('usually_extra_to_confirm', '')}</p>
+<div class="m-card">
+  <p class="m-small" style="color:#0F172A;"><strong>1. Safe Quick Check First:</strong> {args.get('safe_quick_check_first', '')}</p>
+  <p class="m-small" style="color:#0F172A;"><strong>2. Smart Clubbing Idea:</strong> {args.get('smart_clubbing_idea', '')}</p>
+  <p class="m-small"><strong>Usually included:</strong> {args.get('usually_included', '')}</p>
+  <p class="m-small"><strong>Usually extra (confirm upfront):</strong> {args.get('usually_extra_to_confirm', '')}</p>
 </div>
 """,
             unsafe_allow_html=True,
         )
         if verdict in ("CLUB_WITH_OTHER_TASKS", "TRY_DIY_OR_SKIP"):
             svc = (args.get("matched_service") or "Photo home issue").strip()
-            if st.button(f"➕ Save '{svc}' to Pending Chores List", key=f"save_photo_{st.session_state['telemetry']['total_runs']}"):
+            if st.button(f"➕ Save '{svc}' to Pending Chores", use_container_width=True, key=f"save_photo_{st.session_state['telemetry']['total_runs']}"):
                 if svc not in st.session_state["home_state"]["pending_chores"]:
                     st.session_state["home_state"]["pending_chores"].append(svc)
                     st.success(f"Saved '{svc}' to your Pending Chores list.")
 
-    # Part 7 Transparent Agent Decision Trace for Mentors
-    with st.expander("🔍 Agent Decision Trace (Part 7 Tool-Selection & Non-Nudge Audit)", expanded=False):
+    # Compact mobile-friendly Agent Decision Trace (Part 7 Metrics for Mentors)
+    with st.expander("🔍 Agent Decision Trace (Part 7 Audit)", expanded=False):
         signals = args.get("context_signals_used") or []
         non_nudge_fired = tool == "advise_no_booking_needed" or args.get("book_club_or_skip") == "TRY_DIY_OR_SKIP"
         restraint_str = "YES (Skip / Wait)" if non_nudge_fired else "No (Real Need)"
         st.markdown(
             f"""
-<div class="trace-grid">
-  <div class="trace-box"><div class="trace-lbl">Tool Chosen</div><div class="trace-val">{tool}</div></div>
-  <div class="trace-box"><div class="trace-lbl">Non-Nudge Restraint</div><div class="trace-val">{restraint_str}</div></div>
-  <div class="trace-box"><div class="trace-lbl">Model &amp; Latency</div><div class="trace-val">{model_used} &middot; {latency_ms}ms</div></div>
+<div class="trace-stack">
+  <div class="trace-row"><span class="trace-k">Tool Chosen</span><span class="trace-v">{tool}</span></div>
+  <div class="trace-row"><span class="trace-k">Non-Nudge Restraint</span><span class="trace-v">{restraint_str}</span></div>
+  <div class="trace-row"><span class="trace-k">Model &amp; Speed</span><span class="trace-v">{model_used} &middot; {latency_ms}ms</span></div>
 </div>
 """,
             unsafe_allow_html=True,
         )
-        st.caption("**Home Context Signals Read:** " + (", ".join(signals) if signals else "Home profile & past booking history"))
-        st.caption("**Guardrail Check:** Zero discounts/coupons · Zero InstaHelp · Zero UC account actions or scraping.")
+        st.caption("**Context Read:** " + (", ".join(signals) if signals else "Home profile & booking history"))
+        st.caption("**Guardrails:** Zero discounts · Zero InstaHelp · Zero UC scraping/account actions.")
 
 
 # =====================================================================
-# SIDEBAR — Demo Persona Switcher, Live Home Summary & Part 7 Telemetry
+# COLLAPSIBLE SIDEBAR (Mentor Controls: Persona Switcher & Part 7 Telemetry)
 # =====================================================================
 with st.sidebar:
-    st.markdown("### 🏠 HomePulse AI Setup")
-    st.caption("Pick an interview-based persona or build your own home to test live.")
+    st.markdown("### 🏠 Mentor & Tester Controls")
+    st.caption("Switch household personas or build your own home to test HomePulse AI live.")
 
     persona_names = list(DEMO_PERSONAS.keys())
     chosen = st.selectbox(
-        "Test Household Profile",
+        "Household Persona",
         persona_names,
         index=persona_names.index(st.session_state["persona_key"]),
     )
@@ -378,20 +484,17 @@ with st.sidebar:
 
     hs = st.session_state["home_state"]
     st.divider()
-    st.markdown("**Current Home Context**")
-    status_lbl = "✅ Home Profile Active" if hs.get("profile_completed") else "⚪ Not Completed Yet"
-    st.caption(status_lbl)
+    st.markdown("**Active Home Context**")
+    st.caption("✅ Profile Active" if hs.get("profile_completed") else "⚪ Not Completed Yet")
     st.markdown(
-        f"- **Setup:** {hs['home_type']} ({hs['city']})\n"
+        f"- **Home:** {hs['home_type']} ({hs['city']})\n"
         f"- **Daily Maid:** {hs['daily_maid']}\n"
-        f"- **Season/Trigger:** {hs['season']}\n"
+        f"- **Season:** {hs['season']}\n"
         f"- **Appliances ({len(hs['appliances'])}):** {', '.join(hs['appliances'][:4]) or 'None'}"
         + ("..." if len(hs["appliances"]) > 4 else "")
-        + f"\n- **Past Bookings Logged:** {len(hs['past_bookings'])}\n"
-        + f"- **Pending Small Chores:** {len(hs['pending_chores'])}"
+        + f"\n- **Past Bookings:** {len(hs['past_bookings'])}\n"
+        + f"- **Pending Chores:** {len(hs['pending_chores'])}"
     )
-    if hs.get("home_custom_note"):
-        st.caption(f"📝 Custom note: *{hs['home_custom_note']}*")
 
     st.divider()
     st.markdown("**Part 7 Live Guardrail Telemetry**")
@@ -400,189 +503,214 @@ with st.sidebar:
     restraint_pct = f"{(tel['restraint_count'] / runs * 100):.0f}%" if runs else "0%"
     m1, m2 = st.columns(2)
     m1.metric("AI Queries", runs)
-    m2.metric("Restraint %", restraint_pct, help="% of responses where AI honestly advised skipping/waiting instead of nudging a booking")
+    m2.metric("Restraint %", restraint_pct)
     if runs > 0:
         st.caption(
-            f"Tools routed: Skip/Wait (`{tel['tools']['advise_no_booking_needed']}`) · "
+            f"Skip/Wait (`{tel['tools']['advise_no_booking_needed']}`) · "
             f"Club (`{tel['tools']['plan_smart_clubbing']}`) · "
             f"Next (`{tel['tools']['recommend_cross_category_next']}`) · "
             f"Photo (`{tel['tools']['identify_issue_from_photo']}`)"
         )
 
     st.divider()
-    st.caption(
-        "**Scope Compliance:** Independent PM prototype. Uses only user-entered home details + public home-care knowledge. "
-        "Does not scrape UC, book services, or offer discounts."
-    )
+    st.caption("Independent PM Prototype. Zero UC scraping, zero account actions, zero discounts, InstaHelp excluded.")
 
 
 # =====================================================================
-# TOP BAR & 4-SCREEN NAVIGATION
+# PHONE NOTCH + ACTIVE SCREEN CONTENT
 # =====================================================================
 hs = st.session_state["home_state"]
-st.markdown(
-    f"""
-<div class="uc-topbar">
-  <div>
-    <div class="uc-brand">Urban Company · HomePulse AI</div>
-    <div class="uc-sub">{hs['city']} &bull; {hs['home_type']} &bull; Pull-Based Home Context & Cross-Category Helper (Zero Spam)</div>
-  </div>
-  <div class="uc-pill">100% Customer-Side Prototype &bull; Zero Discounts</div>
-</div>
-""",
-    unsafe_allow_html=True,
-)
-
-nav_screens = ["UC Home", "Post-Booking Check-In", "HomePulse AI", "My Home Memory"]
-nav_cols = st.columns(4)
-nav_icons = {
-    "UC Home": "🏠 1. UC Home",
-    "Post-Booking Check-In": "⭐ 2. Check-In",
-    "HomePulse AI": "✨ 3. HomePulse AI",
-    "My Home Memory": "📋 4. Home Memory",
-}
-for idx, scr in enumerate(nav_screens):
-    is_active = st.session_state["active_screen"] == scr
-    if nav_cols[idx].button(
-        nav_icons[scr],
-        use_container_width=True,
-        type="primary" if is_active else "secondary",
-        key=f"nav_{scr}",
-    ):
-        st.session_state["active_screen"] = scr
-        st.rerun()
-
-st.markdown("")
 active = st.session_state["active_screen"]
 
+st.markdown('<div class="uc-phone-notch"></div>', unsafe_allow_html=True)
 
-# =====================================================================
-# SCREEN 1: UC HOME SCREEN (Quiet HomePulse Button + Contextual Service Preview)
-# =====================================================================
+# ---------------------------------------------------------------------
+# SCREEN 1: AUTHENTIC URBAN COMPANY MOBILE HOME SCREEN
+# ---------------------------------------------------------------------
 if active == "UC Home":
-    top_left, top_right = st.columns([3, 1.35])
-    with top_left:
-        st.markdown("### Home Services Near You")
-        st.caption("Tap any core category below to see tailored scope & cross-category advice for your home (InstaHelp excluded per brief).")
-    with top_right:
-        st.markdown("")
-        if st.button("✨ HomePulse AI", type="primary", use_container_width=True, help="Voluntary pull-based helper — never pops up uninvited!"):
+    # Purple UC Mobile Header with quiet HomePulse AI entry card (replaces noisy InstaHelp promo!)
+    st.markdown(
+        f"""
+<div class="uc-hero">
+  <div class="uc-status-row"><span>9:41</span><span>5G &nbsp; 🔋 88%</span></div>
+  <div class="uc-loc-row">
+    <div>
+      <div class="uc-loc-title">Home &middot; {hs['city']} &#9662;</div>
+      <div class="uc-loc-sub">{hs['home_type']} &bull; {hs['season']}</div>
+    </div>
+    <div class="uc-avatar">👤</div>
+  </div>
+  <div class="uc-search-fake">🔍 &nbsp; Search for a service</div>
+  <div class="uc-hp-banner">
+    <div class="uc-hp-banner-title">✨ HomePulse AI &middot; Smart Home Helper</div>
+    <div class="uc-hp-banner-sub">Not a chatbot or promo banner. Tap below only when you want tailored clubbing advice or photo-to-service matching.</div>
+  </div>
+</div>
+""",
+        unsafe_allow_html=True,
+    )
+
+    h_cta1, h_cta2 = st.columns(2)
+    with h_cta1:
+        if st.button("✨ Ask HomePulse AI", type="primary", use_container_width=True, key="hero_ask"):
+            st.session_state["active_screen"] = "HomePulse AI"
+            st.rerun()
+    with h_cta2:
+        if st.button("📷 Snap Home Issue", use_container_width=True, key="hero_snap"):
             st.session_state["active_screen"] = "HomePulse AI"
             st.rerun()
 
     if not hs.get("profile_completed"):
-        st.info(
-            "Your Home Profile isn't set up yet — Urban Company currently only knows your phone & name. "
-            "Try **Screen 2 (Post-Booking Check-In)** to voluntarily share 3 quick home details!"
-        )
+        st.info("UC currently only knows your name & phone. Tap **⭐ Check-In** below to share 3 quick home details voluntarily.")
 
-    # 6 Core Category Tiles (3x2 grid)
-    cat_list = list(CORE_CATEGORIES.keys())
-    for row_start in (0, 3):
-        cols = st.columns(3)
-        for i in range(3):
-            cat = cat_list[row_start + i]
-            info = CORE_CATEGORIES[cat]
-            is_sel = st.session_state["selected_category"] == cat
+    # Exact UC 4-column x 2-row Core Category Grid (InstaHelp excluded per brief!)
+    st.markdown('<div class="uc-sec-hdr"><span class="uc-sec-title">Explore core services</span><span class="uc-sec-link">Tap to preview</span></div>', unsafe_allow_html=True)
+
+    grid_tiles = [
+        ("💆‍♀️", "Women's\nSalon & Spa", "Women's Salon & Spa"),
+        ("✂️", "Men's Salon\n& Massage", "Men's Salon & Massage"),
+        ("🧹", "Cleaning &\nPest Control", "Cleaning & Pest Control"),
+        ("❄️", "AC & Appliance\nRepair", "AC & Appliance Repair"),
+        ("🔧", "Electrician &\nPlumber", "Electrician, Plumber & Carpenter"),
+        ("🎨", "Painting &\nUpgrade", "Painting & Upgrade"),
+        ("🧱", "Wall\nMakeover", "Wall Makeover"),
+        ("✨", "HomePulse\nAI Helper", "__AI__"),
+    ]
+    for row_start in (0, 4):
+        cols = st.columns(4)
+        for i in range(4):
+            icon, short_lbl, cat_key = grid_tiles[row_start + i]
+            is_sel = st.session_state["selected_category"] == cat_key
             with cols[i]:
                 if st.button(
-                    f"{info['icon']}  {cat}\n\n{info['short']}",
+                    f"{icon}\n{short_lbl}",
                     use_container_width=True,
                     type="primary" if is_sel else "secondary",
-                    key=f"cat_tile_{cat}",
+                    key=f"uc_grid_{row_start}_{i}",
                 ):
-                    st.session_state["selected_category"] = cat
+                    if cat_key == "__AI__":
+                        st.session_state["active_screen"] = "HomePulse AI"
+                    else:
+                        st.session_state["selected_category"] = cat_key
                     st.rerun()
 
-    # Contextual Service Preview Card (#5 — Hover/Select specialization!)
+    # Contextual HomePulse Recommendation Card (#5 — tailored to selected UC bucket!)
     sel_cat = st.session_state["selected_category"]
+    if sel_cat not in CORE_CATEGORIES:
+        sel_cat = "Cleaning & Pest Control"
     tip = get_contextual_service_tip(sel_cat, hs)
     cat_info = CORE_CATEGORIES[sel_cat]
 
-    tone_class = {"skip": "hp-card-teal", "club": "hp-card-indigo", "photo": "hp-card-amber"}.get(tip["badge_tone"], "hp-card")
-    badge_cls = {"skip": "badge-teal", "club": "badge-indigo", "photo": "badge-amber"}.get(tip["badge_tone"], "badge-slate")
+    tone_cls = {"skip": "m-card-teal", "club": "m-card-violet", "photo": "m-card-amber"}.get(tip["badge_tone"], "m-card")
+    pill_cls = {"skip": "pill-teal", "club": "pill-violet", "photo": "pill-amber"}.get(tip["badge_tone"], "pill-slate")
 
     st.markdown(
         f"""
-<div class="{tone_class}">
-  <span class="hp-badge {badge_cls}">HomePulse Preview for {sel_cat} &bull; {tip['badge']}</span>
-  <div class="hp-h3">Tailored for Your {hs['home_type']} ({hs['daily_maid']})</div>
-  <p style="margin:0.3rem 0 0.5rem 0; color:#1E293B;">{tip['message']}</p>
-  <p class="hp-small" style="margin:0;"><strong>Scope & Planning Note:</strong> {tip['club_idea']}</p>
+<div class="{tone_cls}">
+  <span class="m-pill {pill_cls}">For Your Home &middot; {tip['badge']}</span>
+  <div class="m-h3">{cat_info['icon']} {sel_cat}</div>
+  <p class="m-body">{tip['message']}</p>
+  <p class="m-small"><strong>Sub-buckets:</strong> {' &bull; '.join(cat_info.get('sub_buckets', []))}</p>
+  <p class="m-small"><strong>Scope check:</strong> {tip['club_idea']}</p>
 </div>
 """,
         unsafe_allow_html=True,
     )
 
-    sc1, sc2 = st.columns(2)
-    with sc1:
-        with st.expander(f"What's usually INCLUDED in {sel_cat}", expanded=False):
-            for x in cat_info["usually_included"]:
-                st.markdown(f"- {x}")
-    with sc2:
-        with st.expander(f"What's usually EXTRA / Excluded in {sel_cat}", expanded=False):
-            for x in cat_info["usually_extra"]:
-                st.markdown(f"- {x}")
+    if st.button(f"✨ Ask HomePulse About {sel_cat}", type="primary", use_container_width=True, key="ask_sel_cat"):
+        go_to_ai_with_prompt(tip["suggested_prompt"])
+        st.rerun()
 
-    act1, act2, act3 = st.columns([1.6, 1.4, 1.4])
-    with act1:
-        if st.button(f"✨ Ask HomePulse AI About {sel_cat}", type="primary", use_container_width=True):
-            go_to_ai_with_prompt(tip["suggested_prompt"])
+    # Authentic UC Home Sections matching user's real screenshots (Rebook + Cleaning essentials + Repairs + Native)
+    if hs.get("past_bookings"):
+        st.markdown('<div class="uc-sec-hdr"><span class="uc-sec-title">Rebook services</span><span class="uc-sec-link">From Home Memory</span></div>', unsafe_allow_html=True)
+        r_cols = st.columns(2)
+        for idx, b in enumerate(hs["past_bookings"][:2]):
+            with r_cols[idx]:
+                st.markdown(
+                    f"""
+<div class="m-card" style="padding:0.65rem 0.7rem;">
+  <span class="m-pill pill-slate">{b['days_ago']}d ago</span>
+  <div class="m-h3" style="font-size:0.82rem;">{b['service']}</div>
+  <p class="m-small">{b['category']}</p>
+</div>
+""",
+                    unsafe_allow_html=True,
+                )
+
+    st.markdown('<div class="uc-sec-hdr"><span class="uc-sec-title">Cleaning essentials</span><span class="uc-sec-link">Sub-buckets</span></div>', unsafe_allow_html=True)
+    c1, c2 = st.columns(2)
+    with c1:
+        if st.button("🚿 Bathroom & Kitchen\nCleaning", use_container_width=True, key="sub_bath"):
+            go_to_ai_with_prompt("I'm considering Bathroom & Kitchen Cleaning. Based on my past bookings and home setup, is this needed right now and what is included vs extra?")
             st.rerun()
-    with act2:
-        if st.button("📷 Snap a Photo of an Issue Instead", use_container_width=True):
-            st.session_state["active_screen"] = "HomePulse AI"
-            st.rerun()
-    with act3:
-        if st.button("⭐ Simulate Post-Booking Check-In", use_container_width=True):
-            st.session_state["active_screen"] = "Post-Booking Check-In"
+    with c2:
+        if st.button("🛋️ Full Home & Sofa\nDeep Cleaning", use_container_width=True, key="sub_full"):
+            go_to_ai_with_prompt("I'm planning Full Home or Living Room Deep Cleaning soon. What related cross-category services make sense to club with it, and what should I skip?")
             st.rerun()
 
+    st.markdown('<div class="uc-sec-hdr"><span class="uc-sec-title">Home repairs & appliances</span><span class="uc-sec-link">Quick triage</span></div>', unsafe_allow_html=True)
+    r1, r2 = st.columns(2)
+    with r1:
+        if st.button("🚰 Tap, Switch &\nSmall Fixes", use_container_width=True, key="sub_tap"):
+            go_to_ai_with_prompt("Just one kitchen tap is dripping slowly. Should I book Urban Company right now just for this?")
+            st.rerun()
+    with r2:
+        if st.button("🫧 Washing Machine,\nRO & Geyser", use_container_width=True, key="sub_app"):
+            go_to_ai_with_prompt("Based on my appliances and booking history, do any of my appliances need preventive servicing right now or should I wait?")
+            st.rerun()
 
-# =====================================================================
-# SCREEN 2: POST-BOOKING FEEDBACK + VOLUNTARY 3-QUESTION HOME PROFILE (#2, #3, #4)
-# =====================================================================
-elif active == "Post-Booking Check-In":
-    st.markdown("### Post-Booking Experience: Right After Home Cleaning Completes")
-    st.caption(
-        "Today, Urban Company only asks for Mobile, Location, Name, Email, DOB, and Anniversary. "
-        "Here is how UC can voluntarily collect lightweight **home-focused** context right after a booking rating, with zero push spam."
-    )
-
-    # Step 1: Rating Card
     st.markdown(
         """
-<div class="hp-card">
-  <span class="hp-badge badge-teal">Booking Completed &bull; Home Cleaning</span>
-  <div class="hp-h3">How did your Full Home Deep Cleaning go today?</div>
+<div class="uc-sec-hdr"><span class="uc-sec-title">Native Smart Products</span></div>
+<div class="mini-strip">
+  <div class="mini-tile"><div class="mini-tile-icon">💧</div><div class="mini-tile-txt">Native Water Purifier</div></div>
+  <div class="mini-tile"><div class="mini-tile-icon">🔐</div><div class="mini-tile-txt">Native Smart Lock</div></div>
+  <div class="mini-tile"><div class="mini-tile-icon">❄️</div><div class="mini-tile-txt">Native Air Conditioner</div></div>
 </div>
 """,
         unsafe_allow_html=True,
     )
-    rating = st.slider("Your Rating", min_value=1, max_value=5, value=5, format="%d ★")
+
+
+# ---------------------------------------------------------------------
+# SCREEN 2: POST-BOOKING FEEDBACK & VOLUNTARY 3-QUESTION HOME CHECK-IN
+# ---------------------------------------------------------------------
+elif active == "Post-Booking Check-In":
+    st.markdown(
+        """
+<div class="uc-hero" style="padding:0.75rem 0.95rem;">
+  <div class="uc-status-row"><span>9:41</span><span>5G &nbsp; 🔋 88%</span></div>
+  <div class="uc-loc-title">⭐ Rate Your Completed Service</div>
+  <div class="uc-loc-sub">Cleaning &amp; Pest Control &bull; Full Home Deep Cleaning</div>
+</div>
+""",
+        unsafe_allow_html=True,
+    )
+
+    st.markdown('<div class="m-card"><div class="m-h3">How did your cleaning visit go?</div><p class="m-small">Today UC only asks for Phone, Name, Email, DOB & Anniversary — zero home context.</p></div>', unsafe_allow_html=True)
+    rating = st.slider("Service Rating", 1, 5, 5, format="%d ★")
     st.caption(f"Rated **{rating} ★** — Smooth booking completed.")
 
-    st.markdown("")
-    # Step 2: Voluntary Consent Gate (#2)
     st.markdown(
         """
-<div class="hp-card-indigo">
-  <span class="hp-badge badge-indigo">Voluntary Opt-In &bull; Zero Privacy Creep</span>
-  <div class="hp-h3">Are you willing to share 3 quick details about your home so we stop showing irrelevant offers?</div>
-  <p class="hp-muted" style="margin:0;">We only ask about your home setup and appliances (never invasive personal questions). You stay in full control.</p>
+<div class="m-card-violet">
+  <span class="m-pill pill-violet">Voluntary Opt-In &middot; Zero Spam</span>
+  <div class="m-h3">Are you willing to share 3 quick home details so we stop sending irrelevant offers?</div>
+  <p class="m-body" style="margin:0;">Only home setup & appliances — never invasive personal questions.</p>
 </div>
 """,
         unsafe_allow_html=True,
     )
 
-    c_yes, c_no = st.columns(2)
-    with c_yes:
-        if st.button("✅ Yes, takes 15 seconds", type="primary", use_container_width=True):
+    cy, cn = st.columns(2)
+    with cy:
+        if st.button("✅ Yes, takes 15 sec", type="primary", use_container_width=True):
             st.session_state["checkin_consent"] = "yes"
             st.session_state["checkin_saved"] = False
             st.rerun()
-    with c_no:
-        if st.button("🔕 No thanks, leave me alone", use_container_width=True):
+    with cn:
+        if st.button("🔕 No, leave me alone", use_container_width=True):
             st.session_state["checkin_consent"] = "no"
             st.session_state["checkin_saved"] = False
             st.rerun()
@@ -590,257 +718,261 @@ elif active == "Post-Booking Check-In":
     if st.session_state["checkin_consent"] == "no":
         st.markdown(
             """
-<div class="hp-card-teal">
-  <div class="hp-h3">Got it! Zero follow-up nudges.</div>
-  <p class="hp-muted" style="margin:0;">We've respected your preference — no pop-ups and no promotional notifications. You can open HomePulse AI anytime from the home screen if you ever want advice.</p>
+<div class="m-card-teal">
+  <div class="m-h3">Respected — zero follow-up nudges.</div>
+  <p class="m-body" style="margin:0;">No pop-ups and no promotional notifications. You can open HomePulse AI voluntarily anytime from the home screen.</p>
 </div>
 """,
             unsafe_allow_html=True,
         )
 
     elif st.session_state["checkin_consent"] == "yes":
-        st.markdown("#### Quick 3-Question Home Check-In *(Every question has an 'Other / Custom' input!)*")
-        with st.form("home_profile_form"):
-            # Question 1: Home Setup & Daily Maid + Custom Other
-            st.markdown("**1. What best describes your home & daily cleaning help?**")
-            q1a, q1b = st.columns(2)
+        st.markdown("**3 Quick Home Questions** *(every question includes an Other / Custom input)*")
+        with st.form("mobile_profile_form"):
+            st.markdown("**1. Home type & daily cleaning help**")
             home_opts = ["1BHK / Studio Flat", "2-3BHK Apartment", "Independent House / Villa", "Shared Flat / Flatmates"]
             cur_ht = hs["home_type"] if hs["home_type"] in home_opts else "2-3BHK Apartment"
-            new_home_type = q1a.selectbox("Home Size / Type", home_opts, index=home_opts.index(cur_ht))
+            new_ht = st.selectbox("Home Size / Type", home_opts, index=home_opts.index(cur_ht))
 
             maid_opts = ["Yes (daily sweeping, mopping, dishes)", "Part-time / Weekly maid", "No daily maid"]
             cur_m = hs["daily_maid"] if hs["daily_maid"] in maid_opts else maid_opts[0]
-            new_maid = q1b.selectbox("Regular Househelp / Maid?", maid_opts, index=maid_opts.index(cur_m))
-            new_home_custom = st.text_input(
-                "Other / Custom home detail (optional)",
-                value=hs.get("home_custom_note", ""),
-                placeholder="e.g., Living with elderly parents, 2 balconies, pet dog, rented flat...",
-            )
+            new_maid = st.selectbox("Regular Househelp / Maid?", maid_opts, index=maid_opts.index(cur_m))
+            new_hc = st.text_input("Other / Custom home note", value=hs.get("home_custom_note", ""), placeholder="e.g., Elderly parents, 2 balconies, pet dog...")
 
             st.divider()
-            # Question 2: Appliances & Key Surfaces + Custom Other
-            st.markdown("**2. Which major appliances or surfaces do you maintain at home?**")
+            st.markdown("**2. Appliances & surfaces at home**")
             app_opts = [
-                "AC",
-                "RO Purifier",
-                "Kitchen Chimney",
-                "Geyser",
-                "Washing Machine",
-                "Sofa / Upholstery",
-                "Modular Kitchen Cabinets",
-                "Ceiling Fans & Lights",
-                "Painted Interior Walls",
+                "AC", "RO Purifier", "Kitchen Chimney", "Geyser", "Washing Machine",
+                "Sofa / Upholstery", "Modular Kitchen Cabinets", "Ceiling Fans & Lights", "Painted Interior Walls",
             ]
-            default_apps = [a for a in hs.get("appliances", []) if a in app_opts]
-            new_apps = st.multiselect("Select all that apply", app_opts, default=default_apps)
-            new_app_custom = st.text_input(
-                "Other / Custom appliance or trouble spot (optional)",
-                value=hs.get("appliance_custom_note", ""),
-                placeholder="e.g., Balcony dampness patch, dishwasher, wood polish, glass shower partition...",
-            )
+            def_apps = [a for a in hs.get("appliances", []) if a in app_opts]
+            new_apps = st.multiselect("Select all that apply", app_opts, default=def_apps)
+            new_ac = st.text_input("Other / Custom appliance or spot", value=hs.get("appliance_custom_note", ""), placeholder="e.g., Damp bedroom wall, balcony putty peeling...")
 
             st.divider()
-            # Question 3: Season/Context & Update Preference + Custom Other
-            st.markdown("**3. How should HomePulse stay helpful after your booking?**")
-            q3a, q3b = st.columns(2)
+            st.markdown("**3. How should UC stay helpful?**")
             pref_opts = [
                 "Quiet in-app only (zero push notifications)",
                 "Only major seasonal check-ins (2x/year, zero coupons)",
                 "Help me track past service scope & preferred pro",
             ]
             cur_p = hs["update_pref"] if hs["update_pref"] in pref_opts else pref_opts[0]
-            new_pref = q3a.selectbox("Communication Preference", pref_opts, index=pref_opts.index(cur_p))
+            new_pref = st.selectbox("Update Preference", pref_opts, index=pref_opts.index(cur_p))
 
             season_opts = ["Regular Week", "Pre-Festival / Guests Coming", "Pre-Summer Heat", "Monsoon / Humidity", "Moving Into / Out of Flat"]
             cur_s = hs["season"] if hs["season"] in season_opts else season_opts[0]
-            new_season = q3b.selectbox("Current Home Context / Season", season_opts, index=season_opts.index(cur_s))
+            new_season = st.selectbox("Current Context / Season", season_opts, index=season_opts.index(cur_s))
+            new_pc = st.text_input("Other / Custom preference", value=hs.get("update_custom_note", ""), placeholder="e.g., Only show clubbing ideas; never call...")
 
-            new_pref_custom = st.text_input(
-                "Other / Custom preference (optional)",
-                value=hs.get("update_custom_note", ""),
-                placeholder="e.g., Only suggest services I can club together; never send sales calls...",
-            )
-
-            submitted = st.form_submit_button("💾 Save My Home Profile to HomePulse AI", type="primary", use_container_width=True)
-            if submitted:
+            if st.form_submit_button("💾 Save Home Profile", type="primary", use_container_width=True):
                 hs["profile_completed"] = True
-                hs["home_type"] = new_home_type
+                hs["home_type"] = new_ht
                 hs["daily_maid"] = new_maid
-                hs["home_custom_note"] = new_home_custom.strip()
+                hs["home_custom_note"] = new_hc.strip()
                 hs["appliances"] = new_apps
-                hs["appliance_custom_note"] = new_app_custom.strip()
+                hs["appliance_custom_note"] = new_ac.strip()
                 hs["update_pref"] = new_pref
                 hs["season"] = new_season
-                hs["update_custom_note"] = new_pref_custom.strip()
+                hs["update_custom_note"] = new_pc.strip()
                 st.session_state["checkin_saved"] = True
                 st.rerun()
 
         if st.session_state.get("checkin_saved"):
-            st.success("Home Profile updated! HomePulse AI will now tailor every recommendation and skip what your home doesn't need.")
-            if st.button("✨ See My Personalized Recommendations in HomePulse AI", type="primary"):
+            st.success("Saved! HomePulse AI now personalizes strictly to your home setup.")
+            if st.button("✨ View Personalized Home Advice", type="primary", use_container_width=True):
                 go_to_ai_with_prompt(
-                    "I just completed my Home Profile after Home Cleaning. Based on my home setup, appliances, custom notes, and past bookings, what 1–2 cross-category services actually make sense next — and what should I skip?"
+                    "I just shared my Home Profile after Home Cleaning. Based on my home setup, appliances, custom notes, and past bookings, what 1–2 cross-category services actually make sense next, and what should I skip?"
                 )
                 st.rerun()
 
 
-# =====================================================================
-# SCREEN 3: HOMEPULSE AI HELPER (Text Reasoning + Photo Upload Vision!)
-# =====================================================================
+# ---------------------------------------------------------------------
+# SCREEN 3: HOMEPULSE AI HELPER (Text + Photo Vision Upload)
+# ---------------------------------------------------------------------
 elif active == "HomePulse AI":
-    st.markdown("### ✨ HomePulse AI — Your Honest Home Service Helper")
-    st.caption(
-        "Pull-based, zero-spam AI helper. Ask in plain English OR snap a photo of any home issue. "
-        "The AI reads your Home Profile + Past Bookings and chooses the right tool — including honestly telling you when **NOT** to book."
+    st.markdown(
+        f"""
+<div class="uc-hero" style="padding:0.75rem 0.95rem;">
+  <div class="uc-status-row"><span>9:41</span><span>5G &nbsp; 🔋 88%</span></div>
+  <div class="uc-loc-title">✨ HomePulse AI Helper</div>
+  <div class="uc-loc-sub">Pull-based &bull; {hs['home_type']} &bull; Daily Maid: {hs['daily_maid'].split('(')[0].strip()}</div>
+</div>
+""",
+        unsafe_allow_html=True,
     )
 
     api_key = get_api_key(st.secrets if hasattr(st, "secrets") else None)
+    tab_ask, tab_snap = st.tabs(["💬 Ask / Plan Service", "📷 Snap Home Issue"])
 
-    tab_text, tab_photo = st.tabs(["💬 Ask or Plan a Service (Text)", "📷 Snap & Match a Home Issue (Photo)"])
-
-    with tab_text:
-        st.markdown("**Quick Test Scenarios (Click any or write your own below):**")
-        s_cols = st.columns(2)
+    with tab_ask:
+        st.caption("Tap a real scenario or type your own home question:")
+        q1, q2 = st.columns(2)
         quick_prompts = [
-            ("🎉 Club with Living Room Cleaning (Guests)", "I'm booking living room deep cleaning next week before guests arrive. What other related cross-category services make sense to club with it, and what should I skip?"),
-            ("🚰 Single Dripping Tap — Worth Booking?", "Just one kitchen tap is dripping slowly. Should I book Urban Company right now just for this?"),
-            ("🛡️ Cleaned Recently — Do I Need Anything?", "I already did full home cleaning 30 days ago and I have a daily maid. Do I really need to book any cleaning service right now?"),
-            ("📋 2nd Visit Scope Check (Inclusions vs Extra)", "My 2nd full home deep cleaning visit is coming up. Based on my past booking notes, what is usually included vs charged extra (like cabinet interiors) before the pro arrives?"),
+            ("🎉 Club With Deep Clean", "I'm booking living room deep cleaning next week before guests arrive. What other related cross-category services make sense to club with it, and what should I skip?"),
+            ("🚰 1 Dripping Tap — Worth It?", "Just one kitchen tap is dripping slowly. Should I book Urban Company right now just for this?"),
+            ("🛡️ Cleaned 30d Ago — Skip?", "I already did full home cleaning 30 days ago and I have a daily maid. Do I really need to book any cleaning service right now?"),
+            ("📋 2nd Visit Scope Check", "My 2nd full home deep cleaning visit is coming up. Based on my past booking notes, what is usually included vs charged extra (like cabinet interiors) before the pro arrives?"),
         ]
         for idx, (lbl, ptxt) in enumerate(quick_prompts):
-            if s_cols[idx % 2].button(lbl, use_container_width=True, key=f"qp_{idx}"):
+            target_col = q1 if idx % 2 == 0 else q2
+            if target_col.button(lbl, use_container_width=True, key=f"mqp_{idx}"):
                 st.session_state["prefill_prompt"] = ptxt
                 st.rerun()
 
         user_q = st.text_area(
-            "What's going on at home right now?",
+            "What do you need help deciding?",
             value=st.session_state.get("prefill_prompt", ""),
-            height=90,
-            placeholder="e.g., Guests are coming next weekend, my chimney feels greasy, and one bathroom switch is loose. What makes sense to book or club?",
+            height=82,
+            placeholder="e.g., Guests coming Friday, chimney is greasy and one switch is loose...",
         )
 
-        if st.button("✨ Get Honest AI Guidance", type="primary", use_container_width=True, key="run_text_ai"):
+        if st.button("✨ Get Honest AI Guidance", type="primary", use_container_width=True, key="m_run_text"):
             if not user_q.strip():
-                st.warning("Type a quick question or pick one of the test scenarios above.")
+                st.warning("Type a short question or tap a scenario above.")
             else:
-                with st.spinner("HomePulse AI is checking your Home Profile, booking history, and choosing the right tool..."):
+                with st.spinner("Checking your Home Profile & booking history..."):
                     res = run_homepulse_agent(user_q.strip(), hs, api_key)
                 record_telemetry(res)
                 st.session_state["last_result"] = res
                 st.rerun()
 
-    with tab_photo:
+    with tab_snap:
         st.markdown(
             """
-<div class="hp-card-amber">
-  <span class="hp-badge badge-amber">Photo-to-Service Matching (Gemini Vision)</span>
-  <div class="hp-h3">Not sure which Urban Company service handles a home issue? Snap a photo!</div>
-  <p class="hp-muted" style="margin:0;">Example: peeling wall paint or putty, balcony dampness, leaky sink pipe, greasy kitchen chimney, dusty AC unit, or cracked tile. The AI identifies the exact core category, checks safe DIY steps first, and tells you whether to book, club, or skip.</p>
+<div class="m-card-amber">
+  <span class="m-pill pill-amber">Photo-to-Service Match (Gemini Vision)</span>
+  <div class="m-h3">Not sure which UC bucket fits an issue? Snap a photo!</div>
+  <p class="m-small">Great for peeling wall paint/putty, damp patches, leaky taps, greasy chimneys, or dusty ACs. AI matches the exact UC category, checks safe DIY first, and advises Book, Club, or Skip.</p>
 </div>
 """,
             unsafe_allow_html=True,
         )
-        uploaded_img = st.file_uploader("Upload a photo of the home issue (JPG / PNG)", type=["jpg", "jpeg", "png"])
-        photo_note = st.text_input(
-            "Add 1 short line of context (optional)",
-            placeholder="e.g., Wall putty is peeling near our balcony door after rain — which service do I even book?",
-        )
+        uploaded_img = st.file_uploader("Upload home issue photo (JPG / PNG)", type=["jpg", "jpeg", "png"])
+        photo_note = st.text_input("Optional 1-line note", placeholder="e.g., Wall putty peeling near balcony after rain...")
         if uploaded_img is not None:
-            st.image(uploaded_img, caption="Uploaded home issue photo", width=360)
-            if st.button("🔍 Inspect Photo & Match Service", type="primary", use_container_width=True, key="run_photo_ai"):
+            st.image(uploaded_img, caption="Uploaded home photo", use_container_width=True)
+            if st.button("🔍 Inspect Photo & Match Service", type="primary", use_container_width=True, key="m_run_photo"):
                 img_bytes = uploaded_img.getvalue()
                 mime = uploaded_img.type or "image/jpeg"
-                q_text = photo_note.strip() or "Please inspect this photo of my home issue, tell me what it looks like, which exact Urban Company core category handles it, any safe quick check first, what is usually included vs extra, and whether to book standalone, club, or skip."
-                with st.spinner("Inspecting photo with Gemini Vision and checking your Home Profile..."):
+                q_text = photo_note.strip() or (
+                    "Inspect this photo of my home issue. Tell me what is visible, which exact Urban Company core "
+                    "category handles it, a safe quick check first, what is usually included vs extra, and whether to book, club, or skip."
+                )
+                with st.spinner("Inspecting photo with Gemini Vision..."):
                     res = run_homepulse_agent(q_text, hs, api_key, image_bytes=img_bytes, image_mime=mime)
                 record_telemetry(res)
                 st.session_state["last_result"] = res
                 st.rerun()
 
-    # Render latest AI response cleanly
     if st.session_state.get("last_result"):
         st.divider()
         render_agent_result(st.session_state["last_result"])
 
 
-# =====================================================================
-# SCREEN 4: MY HOME MEMORY (Past Service Log + Pending Small-Chores Clubbing)
-# =====================================================================
+# ---------------------------------------------------------------------
+# SCREEN 4: MY HOME MEMORY (Past Bookings + Pending Small Chores)
+# ---------------------------------------------------------------------
 elif active == "My Home Memory":
-    st.markdown("### 📋 My Home Memory & Pending Small-Chores List")
-    st.caption(
-        "Customer-owned memory (zero UC account scraping). Keeps track of what was included vs. excluded in past visits, "
-        "preferred pro notes, and small tasks waiting to be clubbed together."
-    )
-
-    col_hist, col_chores = st.columns([1.35, 1])
-
-    with col_hist:
-        st.markdown("#### Past Completed Bookings")
-        if not hs["past_bookings"]:
-            st.info("No past bookings logged yet. Add one below so HomePulse AI avoids repeating recent services.")
-        for idx, b in enumerate(hs["past_bookings"]):
-            st.markdown(
-                f"""
-<div class="hp-card">
-  <span class="hp-badge badge-slate">{b['category']} &bull; {b['days_ago']} days ago</span>
-  <div class="hp-h3">{b['service']}</div>
-  <p class="hp-small" style="margin:0.2rem 0;"><strong>Included:</strong> {b.get('included_note', 'Not recorded')}</p>
-  <p class="hp-small" style="margin:0.2rem 0;"><strong>Excluded / Extra:</strong> {b.get('excluded_note', 'Not recorded')}</p>
-  <p class="hp-small" style="margin:0.2rem 0;"><strong>Preferred Pro Note:</strong> {b.get('pro_note', 'None')}</p>
+    st.markdown(
+        """
+<div class="uc-hero" style="padding:0.75rem 0.95rem;">
+  <div class="uc-status-row"><span>9:41</span><span>5G &nbsp; 🔋 88%</span></div>
+  <div class="uc-loc-title">📋 My Home Memory</div>
+  <div class="uc-loc-sub">Customer-owned booking scope log &amp; small-chores clubbing list</div>
 </div>
 """,
-                unsafe_allow_html=True,
-            )
+        unsafe_allow_html=True,
+    )
 
-        with st.expander("➕ Log Another Past Booking", expanded=False):
-            with st.form("add_booking_form"):
-                b_cat = st.selectbox("Core Category", list(CORE_CATEGORIES.keys()))
-                b_svc = st.text_input("Service Name", placeholder="e.g., AC Foam-Jet Service, Bathroom Deep Clean")
-                b_days = st.number_input("How many days ago?", min_value=1, max_value=365, value=30)
-                b_inc = st.text_input("What was included?", placeholder="e.g., Floor scrubbing, exterior cabinets")
-                b_exc = st.text_input("What was excluded / charged extra?", placeholder="e.g., Inside cabinets, exhaust fan")
-                b_pro = st.text_input("Preferred Pro / Visit Note", placeholder="e.g., Ravi did great work; check availability next time")
-                if st.form_submit_button("Save to Home Memory", type="primary"):
-                    if b_svc.strip():
-                        hs["past_bookings"].insert(
-                            0,
-                            {
-                                "category": b_cat,
-                                "service": b_svc.strip(),
-                                "days_ago": int(b_days),
-                                "included_note": b_inc.strip() or "Standard scope",
-                                "excluded_note": b_exc.strip() or "None noted",
-                                "pro_note": b_pro.strip() or "None",
-                            },
-                        )
-                        st.success("Added to your Home Memory!")
-                        st.rerun()
+    st.markdown('<div class="uc-sec-hdr"><span class="uc-sec-title">Past completed bookings</span></div>', unsafe_allow_html=True)
+    if not hs["past_bookings"]:
+        st.info("No past bookings logged yet.")
+    for b in hs["past_bookings"]:
+        st.markdown(
+            f"""
+<div class="m-card">
+  <span class="m-pill pill-slate">{b['category']} &middot; {b['days_ago']}d ago</span>
+  <div class="m-h3">{b['service']}</div>
+  <p class="m-small"><strong>Included:</strong> {b.get('included_note', 'n/a')}</p>
+  <p class="m-small"><strong>Excluded / Extra:</strong> {b.get('excluded_note', 'n/a')}</p>
+  <p class="m-small"><strong>Pro Note:</strong> {b.get('pro_note', 'None')}</p>
+</div>
+""",
+            unsafe_allow_html=True,
+        )
 
-    with col_chores:
-        st.markdown("#### Pending Small-Chores List")
-        st.caption("Park tiny 1-off fixes here instead of paying standalone platform fees — club them once 2–3 accumulate!")
-        if not hs["pending_chores"]:
-            st.info("No pending chores saved right now.")
-        else:
-            for idx, ch in enumerate(hs["pending_chores"]):
-                r1, r2 = st.columns([4.2, 1.3])
-                r1.markdown(f"- {ch}")
-                if r2.button("Drop", key=f"del_chore_{idx}", help="Remove chore", use_container_width=True):
-                    hs["pending_chores"].pop(idx)
+    with st.expander("➕ Log a Past Booking", expanded=False):
+        with st.form("m_add_booking"):
+            b_cat = st.selectbox("UC Core Bucket", list(CORE_CATEGORIES.keys()))
+            b_svc = st.text_input("Service Name", placeholder="e.g., Bathroom & Kitchen Cleaning")
+            b_days = st.number_input("Days ago", 1, 365, 30)
+            b_inc = st.text_input("Included", placeholder="e.g., Tiles, exterior cabinets")
+            b_exc = st.text_input("Excluded / Extra", placeholder="e.g., Cabinet interiors")
+            b_pro = st.text_input("Preferred Pro Note", placeholder="e.g., Great work; check availability next time")
+            if st.form_submit_button("Save Booking", type="primary", use_container_width=True):
+                if b_svc.strip():
+                    hs["past_bookings"].insert(
+                        0,
+                        {
+                            "category": b_cat,
+                            "service": b_svc.strip(),
+                            "days_ago": int(b_days),
+                            "included_note": b_inc.strip() or "Standard scope",
+                            "excluded_note": b_exc.strip() or "None noted",
+                            "pro_note": b_pro.strip() or "None",
+                        },
+                    )
                     st.rerun()
 
-        new_chore = st.text_input("Add a small pending home chore", placeholder="e.g., Loose balcony switch, noisy exhaust fan")
-        if st.button("➕ Add Chore", use_container_width=True):
-            if new_chore.strip():
-                hs["pending_chores"].append(new_chore.strip())
+    st.markdown('<div class="uc-sec-hdr"><span class="uc-sec-title">Pending small-chores list</span></div>', unsafe_allow_html=True)
+    st.caption("Save tiny fixes here until 2–3 tasks add up for one worthwhile visit.")
+    if not hs["pending_chores"]:
+        st.info("No pending chores saved.")
+    else:
+        for idx, ch in enumerate(hs["pending_chores"]):
+            rc1, rc2 = st.columns([4, 1.3])
+            rc1.markdown(f"- {ch}")
+            if rc2.button("Drop", key=f"m_del_{idx}", use_container_width=True):
+                hs["pending_chores"].pop(idx)
                 st.rerun()
 
-        st.markdown("")
-        if hs["pending_chores"]:
-            if st.button("✨ Ask HomePulse AI: Ready to Club These Now?", type="primary", use_container_width=True):
-                chore_str = ", ".join(hs["pending_chores"])
-                go_to_ai_with_prompt(
-                    f"Here is my current Pending Small-Chores list: {chore_str}. Are these enough to club into a worthwhile Urban Company booking now, or should I still wait?"
-                )
-                st.rerun()
+    new_ch = st.text_input("Add small chore", placeholder="e.g., Loose switch, dripping tap...")
+    if st.button("➕ Add Chore", use_container_width=True):
+        if new_ch.strip():
+            hs["pending_chores"].append(new_ch.strip())
+            st.rerun()
+
+    if hs["pending_chores"]:
+        if st.button("✨ Ask HomePulse: Ready to Club Now?", type="primary", use_container_width=True):
+            go_to_ai_with_prompt(
+                f"Here is my Pending Small-Chores list: {', '.join(hs['pending_chores'])}. Are these enough to club into a worthwhile Urban Company booking now, or should I still wait?"
+            )
+            st.rerun()
+
+
+# =====================================================================
+# AUTHENTIC URBAN COMPANY MOBILE BOTTOM NAVIGATION DOCK
+# =====================================================================
+st.markdown('<div class="uc-dock-wrap"></div>', unsafe_allow_html=True)
+dock_items = [
+    ("UC Home", "🏠\nUC"),
+    ("Post-Booking Check-In", "⭐\nCheck-In"),
+    ("HomePulse AI", "✨\nHomePulse"),
+    ("My Home Memory", "📋\nMemory"),
+]
+d_cols = st.columns(4)
+for idx, (scr_key, scr_lbl) in enumerate(dock_items):
+    is_act = st.session_state["active_screen"] == scr_key
+    if d_cols[idx].button(
+        scr_lbl,
+        use_container_width=True,
+        type="primary" if is_act else "secondary",
+        key=f"dock_{scr_key}",
+    ):
+        st.session_state["active_screen"] = scr_key
+        st.rerun()
+
+st.markdown(
+    '<div class="mentor-hint">Tip for mentors &amp; testers: Open the left sidebar (&gt;) to switch personas or inspect Part 7 Guardrail Telemetry.</div>',
+    unsafe_allow_html=True,
+)
