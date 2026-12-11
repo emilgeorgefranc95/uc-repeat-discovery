@@ -505,28 +505,93 @@ def _fallback_response(
     reason: str,
     followup_qa: list[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Deterministic safety net if API key is missing or rate-limited."""
+    """Deterministic safety net if API key is missing or rate-limited. Never invents unstated service history."""
     msg = user_message.lower()
-    qa_txt = " ".join(f"{q} {a}" for q, a in (followup_qa or [])).lower()
+    ans_only = " ".join(a for _, a in (followup_qa or [])).lower()
     has_maid = "yes" in str(state.get("daily_maid", "")).lower()
     recent_clean = any(
         b.get("category") == "Cleaning & Pest Control" and int(b.get("days_ago", 999)) <= 45
         for b in state.get("past_bookings", [])
     )
 
-    if followup_qa and any(w in qa_txt for w in ("working fine", "completely fine", "2 months ago", "within the last 3")):
+    if followup_qa:
+        is_recent = any(w in ans_only for w in ("within the last 3", "1–3", "1-3", "2 months", "3 months", "last month", "recently"))
+        is_overdue = any(w in ans_only for w in ("over a year", "never", "6–12", "6-12", "more than", "not sure", "1 year", "long time"))
+        has_symptom = any(w in ans_only for w in ("weak", "noise", "leak", "smell", "taste", "red light", "slow", "not cooling", "dust", "issue", "problem", "bad"))
+        works_fine = any(w in ans_only for w in ("working fine", "completely fine", "no issue", "no symptoms"))
+
+        if has_symptom or (is_overdue and not is_recent):
+            is_ro = any(w in msg for w in ("ro", "purifier", "water"))
+            is_ac = any(w in msg for w in ("ac", "air conditioner", "cooling"))
+            if is_ro and not is_ac:
+                svc_name = "RO Water Purifier Service & Filter Check"
+                inc = "Pre-filter, sediment/carbon filter check, TDS test, and tank sanitization."
+                exc = "RO membrane or booster pump replacement if damaged (confirm quote before approving)."
+            elif is_ac:
+                svc_name = "AC Foam-Jet Service & Filter Clean"
+                inc = "Indoor/outdoor coil foam-jet wash, filter cleaning, drain line flush, and cooling check."
+                exc = "Gas top-up (only after verified leak test) or capacitor/PCB spare parts."
+            else:
+                svc_name = "Appliance Preventive Check-Up"
+                inc = "Full diagnostic inspection, basic cleaning, and airflow/drain check."
+                exc = "Spare parts or component replacement billed only after your upfront approval."
+
+            why_txt = (
+                "Based on the symptoms you shared, a preventive inspection now prevents bigger breakdown costs."
+                if has_symptom
+                else "Since it has been a while (or you are unsure when it was last serviced), a preventive clean keeps efficiency up and avoids surprise issues."
+            )
+            return {
+                "tool": "recommend_cross_category_next",
+                "args": {
+                    "headline": f"Yes, a preventive {svc_name} makes sense",
+                    "recommendations": [
+                        {
+                            "category": "AC & Appliance Repair",
+                            "service_name": svc_name,
+                            "why_now": why_txt,
+                            "usually_included": inc,
+                            "usually_extra": exc,
+                        }
+                    ],
+                    "intentionally_skipped": "Focused only on the specific appliance you asked about; skipped unrelated cleaning or handyman add-ons.",
+                    "context_signals_used": [f"Follow-up answers: {ans_only[:90]}"],
+                },
+                "model_used": f"fallback ({reason})",
+                "latency_ms": 0,
+            }
+
+        if is_recent and works_fine:
+            return {
+                "tool": "advise_no_booking_needed",
+                "args": {
+                    "headline": "Skip booking right now, it was recently serviced and works fine",
+                    "verdict_type": "SKIP_NOT_NEEDED",
+                    "plain_explanation": (
+                        "You confirmed it was serviced recently and is working fine with no symptoms, "
+                        "so there is no need to spend on another visit right now."
+                    ),
+                    "diy_or_next_step": "Check back after 6 months or if cooling/water quality noticeably drops.",
+                    "suggested_chore_to_save": "",
+                    "context_signals_used": [f"Follow-up answers: {ans_only[:90]}"],
+                },
+                "model_used": f"fallback ({reason})",
+                "latency_ms": 0,
+            }
+
+        # Works fine, without claiming it was recently serviced!
         return {
             "tool": "advise_no_booking_needed",
             "args": {
-                "headline": "Skip booking right now, your appliances are in good shape",
+                "headline": "No urgent service needed today since it is working fine",
                 "verdict_type": "SKIP_NOT_NEEDED",
                 "plain_explanation": (
-                    "Since your appliances were serviced recently and are working fine with no symptoms, "
-                    "there is no need to spend on a service visit right now."
+                    "Since you mentioned it is working fine with no current issues, there is no urgent need to book today. "
+                    "Only consider a preventive filter clean ahead of peak summer if it has been over 6 months since your last service."
                 ),
-                "diy_or_next_step": "Check back before peak summer or after 6 to 9 months if cooling drops or water taste changes.",
+                "diy_or_next_step": "Keep an eye on airflow, smell, or unusual noise and check back before peak summer.",
                 "suggested_chore_to_save": "",
-                "context_signals_used": ["Recent service confirmed in follow-up", "No current symptoms reported"],
+                "context_signals_used": [f"Follow-up answers: {ans_only[:90]}"],
             },
             "model_used": f"fallback ({reason})",
             "latency_ms": 0,
@@ -687,37 +752,44 @@ def run_homepulse_agent(
 
     t0 = time.time()
     last_err = ""
-    # Use fastest active Gemini 3.5 / 3.x Flash models with automatic fallback
+    # Use fastest active Gemini 3.5 / 3.x Flash models with brief retry on transient 503
     for model_name in ("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3-flash-preview", "gemini-flash-lite-latest"):
-        try:
-            resp = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent",
-                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                json=payload,
-                timeout=22,
-            )
-            if resp.status_code in (404, 429, 503):
-                last_err = f"{model_name} HTTP {resp.status_code}"
-                continue
-            resp.raise_for_status()
-            data = resp.json()
-            cands = data.get("candidates") or []
-            if not cands:
-                last_err = f"{model_name} empty candidates"
-                continue
-            out_parts = (cands[0].get("content") or {}).get("parts") or []
-            for p in out_parts:
-                fc = p.get("functionCall")
-                if fc and fc.get("name"):
-                    return {
-                        "tool": fc["name"],
-                        "args": fc.get("args") or {},
-                        "model_used": model_name,
-                        "latency_ms": int((time.time() - t0) * 1000),
-                    }
-            last_err = f"{model_name} returned no functionCall"
-        except Exception as exc:
-            last_err = f"{model_name}: {str(exc)[:100]}"
+        for attempt in range(2):
+            try:
+                resp = requests.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent",
+                    headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                    json=payload,
+                    timeout=20,
+                )
+                if resp.status_code in (429, 503) and attempt == 0:
+                    last_err = f"{model_name} HTTP {resp.status_code}"
+                    time.sleep(0.8)
+                    continue
+                if resp.status_code in (404, 429, 503):
+                    last_err = f"{model_name} HTTP {resp.status_code}"
+                    break
+                resp.raise_for_status()
+                data = resp.json()
+                cands = data.get("candidates") or []
+                if not cands:
+                    last_err = f"{model_name} empty candidates"
+                    break
+                out_parts = (cands[0].get("content") or {}).get("parts") or []
+                for p in out_parts:
+                    fc = p.get("functionCall")
+                    if fc and fc.get("name"):
+                        return {
+                            "tool": fc["name"],
+                            "args": fc.get("args") or {},
+                            "model_used": model_name,
+                            "latency_ms": int((time.time() - t0) * 1000),
+                        }
+                last_err = f"{model_name} returned no functionCall"
+                break
+            except Exception as exc:
+                last_err = f"{model_name}: {str(exc)[:100]}"
+                break
 
     return _fallback_response(user_message, state, bool(image_bytes), last_err or "API error", followup_qa)
 
