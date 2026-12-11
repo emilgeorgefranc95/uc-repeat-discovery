@@ -160,8 +160,23 @@ CORE_CATEGORIES: dict[str, dict[str, Any]] = {
 }
 
 DEMO_PERSONAS: dict[str, dict[str, Any]] = {
-    "Persona A: Lapsed Cleaning (2BHK · 110d ago)": {
-        "label": "Persona A: Lapsed · Home Cleaning 110d ago",
+    "Start Fresh (Blank Home — Recommended)": {
+        "label": "Start Fresh (Enter Your Own Real Home)",
+        "profile_completed": False,
+        "home_type": "Not shared yet",
+        "city": "Bengaluru",
+        "season": "Not shared yet",
+        "daily_maid": "Not shared yet",
+        "home_custom_note": "",
+        "appliances": [],
+        "appliance_custom_note": "",
+        "update_pref": "Quiet in-app only (zero push notifications)",
+        "update_custom_note": "",
+        "past_bookings": [],
+        "pending_chores": [],
+    },
+    "Demo A: Lapsed Cleaning (2BHK · 110d ago)": {
+        "label": "Demo A: Lapsed · Home Cleaning 110d ago",
         "profile_completed": True,
         "home_type": "2-3BHK Apartment",
         "city": "Bengaluru",
@@ -184,8 +199,8 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
         ],
         "pending_chores": ["Living room ceiling fans dusty", "Fabric sofa has light stains"],
     },
-    "Persona B: Returning Family (3BHK · 8+ Bookings)": {
-        "label": "Persona B: Returning · 8+ Bookings · Scope & Small Jobs",
+    "Demo B: Returning Family (3BHK · 8+ Bookings)": {
+        "label": "Demo B: Returning · 8+ Bookings · Scope & Small Jobs",
         "profile_completed": True,
         "home_type": "2-3BHK Apartment",
         "city": "Bengaluru",
@@ -216,8 +231,8 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
         ],
         "pending_chores": ["Slowly dripping kitchen tap"],
     },
-    "Persona C: Anti-Spam Couple (2BHK · Muted Promos)": {
-        "label": "Persona C: Returned · Muted Coupon Spam",
+    "Demo C: Anti-Spam Couple (2BHK · Muted Promos)": {
+        "label": "Demo C: Returned · Muted Coupon Spam",
         "profile_completed": True,
         "home_type": "2-3BHK Apartment",
         "city": "Bengaluru",
@@ -247,30 +262,6 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
             },
         ],
         "pending_chores": ["Peeling wall putty near balcony door"],
-    },
-    "New User (Start From Scratch)": {
-        "label": "Build My Own Home (Custom Test)",
-        "profile_completed": False,
-        "home_type": "2-3BHK Apartment",
-        "city": "Bengaluru",
-        "season": "Regular Week",
-        "daily_maid": "No daily maid",
-        "home_custom_note": "",
-        "appliances": ["AC", "Geyser"],
-        "appliance_custom_note": "",
-        "update_pref": "Quiet in-app only (zero push notifications)",
-        "update_custom_note": "",
-        "past_bookings": [
-            {
-                "category": "Cleaning & Pest Control",
-                "service": "Bathroom & Kitchen Deep Clean",
-                "days_ago": 45,
-                "included_note": "Standard machine deep clean.",
-                "excluded_note": "Appliance interiors excluded.",
-                "pro_note": "Smooth first visit.",
-            }
-        ],
-        "pending_chores": [],
     },
 }
 
@@ -337,15 +328,23 @@ GEMINI_TOOLS = [
             {
                 "name": "plan_smart_clubbing",
                 "description": (
-                    "Choose this tool when the customer is planning/booking a specific service (e.g., living room "
-                    "deep cleaning before guests) OR wants to combine 2+ small pending chores into one worthwhile "
-                    "visit so they avoid standalone small-job overhead. NEVER recommend discounts or coupons, and "
-                    "explicitly skip anything already covered by their daily maid or recent bookings (<60 days)."
+                    "Choose this tool ONLY when multiple tasks genuinely belong together: EITHER (A) SAME-SPECIALIST "
+                    "1-visit clubbing (e.g., Cleaning crew: living room deep clean + sofa shampooing + fan degreasing; "
+                    "Handyman: dripping tap + loose switch + door hinge; Appliance tech: 2 ACs or RO + geyser check), "
+                    "OR (B) a genuine causal/occasion sequence (e.g., Kitchen Deep Clean BEFORE Kitchen Pest Control, "
+                    "or Plumbing Seal Check BEFORE Wall Painting touch-up). NEVER club unrelated trades into 'one visit' "
+                    "(e.g., NEVER club an RO purifier tech with sofa shampooing or fan dusting!). If only ONE clear "
+                    "service is needed (like an RO red-light filter change), use `recommend_cross_category_next` with "
+                    "that 1 focused service instead of forcing random clubbing."
                 ),
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {
                         "headline": {"type": "STRING", "description": "Short clear clubbing headline"},
+                        "clubbing_rationale": {
+                            "type": "STRING",
+                            "description": "Explicitly explain WHY these tasks pair together: e.g., 'Same-specialist 1-visit club (saves visit overhead)' or 'Logical sequence (separate specialists: do A before B)'.",
+                        },
                         "recommended_club_items": {
                             "type": "ARRAY",
                             "items": {
@@ -359,13 +358,13 @@ GEMINI_TOOLS = [
                                 },
                                 "required": ["category", "service_name", "why_it_fits_your_home", "usually_included", "usually_extra"],
                             },
-                            "description": "1 to 2 genuinely relevant cross-category or related tasks to club.",
+                            "description": "1 to 2 genuinely related tasks with a real trade or causal link.",
                         },
-                        "intentionally_skipped": {"type": "STRING", "description": "What you deliberately did NOT suggest because their daily maid or recent booking already covers it."},
+                        "intentionally_skipped": {"type": "STRING", "description": "What you deliberately did NOT suggest (ONLY cite facts actually present in HOME PROFILE; if daily maid is 'Not shared yet', NEVER mention a daily maid!)."},
                         "before_pro_arrives_tip": {"type": "STRING", "description": "1 practical scope/preparation check so there are zero on-site surprises."},
                         "context_signals_used": {"type": "ARRAY", "items": {"type": "STRING"}},
                     },
-                    "required": ["headline", "recommended_club_items", "intentionally_skipped", "before_pro_arrives_tip", "context_signals_used"],
+                    "required": ["headline", "clubbing_rationale", "recommended_club_items", "intentionally_skipped", "before_pro_arrives_tip", "context_signals_used"],
                 },
             },
             {
@@ -447,11 +446,16 @@ STRICT RULES (NEVER VIOLATE):
 2. NEVER mention or suggest discounts, coupons, promo codes, memberships, subscriptions, cashback, or price cuts.
 3. NEVER mention or suggest InstaHelp (excluded from scope).
 4. NEVER claim to book a service, call a technician, or access the user's real Urban Company account.
-5. BE INTELLIGENT — ASK BEFORE GUESSING: If the user asks whether an appliance, repair, or category makes sense right now (e.g., AC, water purifier/RO, geyser, washing machine) AND key facts like "when was it last serviced?" or "any symptoms?" are NOT in their Home Profile or message, call `ask_clarifying_followup` to ask 2 crisp questions with quick-tap choices BEFORE deciding! HOWEVER, if FOLLOW-UP ANSWERS are already provided in the prompt, NEVER call `ask_clarifying_followup` again — give a decisive final recommendation (or honest skip!).
-6. HONEST RESTRAINT FIRST: Once you have enough facts, if the user recently serviced that category (<60 days), or their daily maid already handles basic routine cleaning, or the appliance was recently serviced and works fine, or it is a single tiny low-ticket job (like 1 dripping tap) with no other pending chores to club, YOU MUST call `advise_no_booking_needed` and honestly advise them to SKIP or SAVE TO CLUB LATER.
-7. NEVER reference assumptions that are not explicitly written in HOME PROFILE or USER REQUEST.
-8. Use crisp, warm, everyday Indian English — zero corporate jargon, no em-dashes, short scannable sentences.
-9. If an image is attached, ALWAYS inspect what is genuinely visible and call `identify_issue_from_photo` (unless the image is clearly not a home issue, in which case call `advise_no_booking_needed` politely).
+5. NEVER INVENT UNSTATED HOME FACTS: Check HOME PROFILE carefully. If Daily Maid is "Not shared yet", NEVER mention a daily maid! If Pending Chores is "None", NEVER invent dusty fans or sofa stains! ONLY cite facts explicitly present in HOME PROFILE, PAST BOOKINGS, USER REQUEST, or FOLLOW-UP ANSWERS.
+6. STRICT REAL-WORLD CLUBBING RATIONALE:
+   - NEVER club unrelated trades into "one visit" (for example, an RO water purifier technician CANNOT do sofa shampooing or fan dusting!).
+   - Same-visit clubbing ONLY applies within the same trade/specialist (e.g., Cleaning crew: deep clean + sofa + fans; Handyman: tap + switch + hinge; Appliance tech: RO + geyser/AC check).
+   - Cross-category pairing ONLY applies when there is a real causal sequence (e.g., Kitchen Clean BEFORE Pest Control gel; Plumbing seal check BEFORE Wall Painting) or shared event (moving in / festival), and must clearly note separate specialists.
+   - If the user has ONE clear standalone need (like an RO purifier red light), recommend ONLY that 1 focused service using `recommend_cross_category_next` instead of forcing irrelevant add-ons!
+7. BE INTELLIGENT — ASK BEFORE GUESSING: If key facts like "when was it last serviced?" or "any symptoms?" are missing and no FOLLOW-UP ANSWERS exist yet, call `ask_clarifying_followup` (max 2 short questions with quick-tap choices). Once FOLLOW-UP ANSWERS exist, NEVER call `ask_clarifying_followup` again — give a final decisive verdict!
+8. HONEST RESTRAINT FIRST: If the appliance was serviced recently and works fine, or the user recently booked that category (<60 days), or it's a single tiny low-ticket fix better saved for later, call `advise_no_booking_needed`.
+9. Use crisp, warm, everyday Indian English — zero corporate jargon, no em-dashes, short scannable sentences.
+10. If an image is attached, ALWAYS inspect what is genuinely visible and call `identify_issue_from_photo`.
 """
 
 
@@ -604,25 +608,19 @@ def _fallback_response(
         "tool": "plan_smart_clubbing",
         "args": {
             "headline": "Smart tasks to club with your upcoming visit",
+            "clubbing_rationale": "Same-specialist cleaning visit: combining machine-based deep tasks in one visit saves repeat setup overhead.",
             "recommended_club_items": [
                 {
-                    "category": "Home Cleaning",
+                    "category": "Cleaning & Pest Control",
                     "service_name": "Sofa / Upholstery Shampooing or Fan Degreasing",
-                    "why_it_fits_your_home": "Uses deep-extraction machines that a daily maid cannot replicate, especially before guests arrive.",
+                    "why_it_fits_your_home": "Same heavy-equipment cleaning crew can finish fabric extraction and high-reach fans in the same slot.",
                     "usually_included": "Machine vacuuming, foam scrubbing, and wet extraction on booked seats/fans.",
                     "usually_extra": "Cushion covers inside wash, balcony grill scrubbing, or cabinet interiors.",
                 },
-                {
-                    "category": "AC & Appliance Repair",
-                    "service_name": "Kitchen Chimney or AC Filter Jet Clean",
-                    "why_it_fits_your_home": "Matches your listed appliances and closes a cross-category gap from your last cleaning booking.",
-                    "usually_included": "Filter degreasing / foam-jet coil wash and drainage flush.",
-                    "usually_extra": "Spare parts, motor repair, or AC gas refill (verify leak first).",
-                },
             ],
-            "intentionally_skipped": "Skipped basic sweeping/mopping since your daily maid covers everyday cleaning.",
+            "intentionally_skipped": "Skipped unrelated appliance or plumbing trades so we never mix different specialists into one fake visit.",
             "before_pro_arrives_tip": "Confirm upfront whether interior cabinets or heavy chimney dismantling are needed so there are no on-site add-on surprises.",
-            "context_signals_used": [state.get("home_type", ""), state.get("daily_maid", ""), state.get("season", "")],
+            "context_signals_used": [state.get("home_type", "Home"), state.get("season", "Current season")],
         },
         "model_used": f"fallback ({reason})",
         "latency_ms": 0,
@@ -745,23 +743,24 @@ def get_contextual_service_tip(category: str, state: dict[str, Any]) -> dict[str
         }
 
     if category == "Cleaning & Pest Control":
-        maid_note = (
-            "Since you have a daily maid, skip basic sweeping/mopping and focus only on machine-level deep tasks (Bathroom & Kitchen, Sofa, or Full Home)."
-            if has_maid
-            else "Since you don't have a daily maid, a bundled Bathroom & Kitchen or Full Home Deep Clean saves the most effort."
-        )
+        if not state.get("profile_completed"):
+            maid_note = "Tell us your home size and whether you have a daily maid so we only suggest deep-clean tasks you actually need."
+        elif has_maid:
+            maid_note = "Since you have a daily maid, skip basic sweeping/mopping and focus only on machine-level deep tasks (Bathroom & Kitchen, Sofa, or Full Home)."
+        else:
+            maid_note = "Since you don't have a daily maid, a bundled Bathroom & Kitchen or Full Home Deep Clean saves the most effort."
         pair_hint = (
-            "Kitchen Chimney / AC Filter Check"
-            if ("Kitchen Chimney" in appliances or "AC" in appliances)
-            else "Sofa Shampooing or Kitchen Pest Control"
+            "Sofa Shampooing or Fan Degreasing (same cleaning crew)"
+            if not ("Kitchen Chimney" in appliances)
+            else "Sofa Shampooing or Kitchen Chimney Degreasing"
         )
         past_note = f" (Your last clean was {older_same[0]['days_ago']} days ago.)" if older_same else ""
         return {
-            "badge": "Personalized for Your Home",
+            "badge": "Personalized for Your Home" if state.get("profile_completed") else "Set Up Home for Tailored Advice",
             "badge_tone": "club",
-            "message": f"{maid_note}{past_note} Best cross-category pair to consider clubbing: <strong>{pair_hint}</strong>.",
+            "message": f"{maid_note}{past_note} Best same-visit clubbing option: <strong>{pair_hint}</strong>.",
             "club_idea": f"Watch out for common exclusions before booking: {info['usually_extra'][0]}.",
-            "suggested_prompt": f"I'm planning {category} soon ({state.get('season')}). Based on my home setup and past bookings, what related tasks make sense to club, and what should I skip?",
+            "suggested_prompt": f"I'm planning {category} soon. Based on my home setup and past bookings, what related tasks make sense to club in the same visit, and what should I skip?",
         }
 
     if category == "Electrician, Plumber & Carpenter":

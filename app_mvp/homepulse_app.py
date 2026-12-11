@@ -273,7 +273,7 @@ div.stButton > button p {
 )
 
 
-def init_state(persona_key: str = "Persona A: Lapsed Cleaning (2BHK · 110d ago)") -> None:
+def init_state(persona_key: str = "Start Fresh (Blank Home — Recommended)") -> None:
     base = copy.deepcopy(DEMO_PERSONAS[persona_key])
     st.session_state["persona_key"] = persona_key
     st.session_state["home_state"] = base
@@ -410,11 +410,14 @@ def render_agent_result(res: dict[str, Any], api_key: str = "") -> None:
                     st.info("Already in your Pending Chores list.")
 
     elif tool == "plan_smart_clubbing":
+        rationale_txt = (args.get("clubbing_rationale") or "").strip()
+        rat_html = f'<p class="m-body" style="margin:0.2rem 0 0 0;"><strong>Why club these:</strong> {rationale_txt}</p>' if rationale_txt else ""
         st.markdown(
             f"""
 <div class="m-card-violet">
   <span class="m-pill pill-violet">Smart Clubbing Plan · Zero Discounts</span>
   <div class="m-h3">{args.get('headline', 'Relevant Services Worth Clubbing')}</div>
+  {rat_html}
 </div>
 """,
             unsafe_allow_html=True,
@@ -622,7 +625,26 @@ if active == "UC Home":
             st.rerun()
 
     if not hs.get("profile_completed"):
-        st.info("UC currently only knows your name & phone. Tap **⭐ Check-In** below to share 3 quick home details voluntarily.")
+        st.markdown(
+            """
+<div class="m-card-amber">
+  <span class="m-pill pill-amber">👋 New Here? Zero Hidden Context</span>
+  <div class="m-h3">Quickly tell us about your household (15 sec)</div>
+  <p class="m-body" style="margin:0;">Right now Urban Company knows nothing about your home (no maid, no appliances, no past bookings). Share 3 quick details so HomePulse AI tailors advice to <strong>your</strong> house — or try a pre-filled demo.</p>
+</div>
+""",
+            unsafe_allow_html=True,
+        )
+        ob1, ob2 = st.columns(2)
+        with ob1:
+            if st.button("✨ Set Up My Home", type="primary", use_container_width=True, key="onboard_setup"):
+                st.session_state["active_screen"] = "Post-Booking Check-In"
+                st.session_state["checkin_consent"] = "yes"
+                st.rerun()
+        with ob2:
+            if st.button("👀 Try Demo Home", use_container_width=True, key="onboard_demo"):
+                init_state("Demo A: Lapsed Cleaning (2BHK · 110d ago)")
+                st.rerun()
 
     # Exact UC 4-column x 2-row Core Category Grid (InstaHelp excluded per brief!)
     st.markdown('<div class="uc-sec-hdr"><span class="uc-sec-title">Explore core services</span><span class="uc-sec-link">Tap to preview</span></div>', unsafe_allow_html=True)
@@ -865,12 +887,16 @@ elif active == "HomePulse AI":
     api_key = get_api_key(st.secrets if hasattr(st, "secrets") else None)
 
     # Transparent Home Context strip so users ALWAYS see & edit what the AI knows!
-    apps_short = ", ".join(hs["appliances"][:4]) + ("..." if len(hs["appliances"]) > 4 else "")
-    ctx_l, ctx_r = st.columns([3.2, 1.3])
+    ctx_l, ctx_r = st.columns([3.1, 1.4])
     with ctx_l:
-        st.caption(f"🏠 **AI knows:** {hs['home_type']} · Maid: {hs['daily_maid'].split('(')[0].strip()} · Appliances: {apps_short or 'None'} · {len(hs['past_bookings'])} past booking(s)")
+        if hs.get("profile_completed"):
+            apps_short = ", ".join(hs["appliances"][:4]) + ("..." if len(hs["appliances"]) > 4 else "")
+            st.caption(f"🏠 **AI knows:** {hs['home_type']} · Maid: {hs['daily_maid'].split('(')[0].strip()} · Appliances: {apps_short or 'None'} · {len(hs['past_bookings'])} booking(s)")
+        else:
+            st.caption("⚪ **Blank Home Profile:** AI has zero hidden assumptions about your house. Set up your home or ask — AI will ask 2 quick questions first.")
     with ctx_r:
-        if st.button("✏️ Edit Home", use_container_width=True, key="edit_home_inline"):
+        btn_lbl = "✏️ Edit Home" if hs.get("profile_completed") else "✨ Set Up Home"
+        if st.button(btn_lbl, use_container_width=True, key="edit_home_inline"):
             st.session_state["active_screen"] = "Post-Booking Check-In"
             st.session_state["checkin_consent"] = "yes"
             st.rerun()
