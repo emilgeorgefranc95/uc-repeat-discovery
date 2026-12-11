@@ -110,7 +110,7 @@ def render_profile_fields(hs: dict[str, Any], key_prefix: str) -> dict[str, Any]
 
 @st.dialog("👋 Quickly personalize your home (15 sec)")
 def open_home_setup_dialog() -> None:
-    st.caption("Basic, non-invasive home details so Urban Company stops guessing and only sends relevant, zero-coupon service advice.")
+    st.caption("Share 3 basic, non-invasive home details so we can recommend the right home service at the right time.")
     hs_cur = st.session_state["home_state"]
     with st.form("dialog_profile_form"):
         vals = render_profile_fields(hs_cur, "dlg")
@@ -893,9 +893,9 @@ elif active == "Post-Booking Check-In":
     st.markdown(
         """
 <div class="m-card-violet">
-  <span class="m-pill pill-violet">Voluntary Opt-In &middot; Zero Spam</span>
-  <div class="m-h3">Are you willing to share 3 quick home details so we stop sending irrelevant offers?</div>
-  <p class="m-body" style="margin:0;">Only home setup & appliances — never invasive personal questions.</p>
+  <span class="m-pill pill-violet">Voluntary Opt-In &middot; Tailored to Your Home</span>
+  <div class="m-h3">Share 3 quick home details so we can recommend the right service at the right time?</div>
+  <p class="m-body" style="margin:0;">Just your basic home setup and appliances — takes 15 seconds, never invasive personal questions.</p>
 </div>
 """,
         unsafe_allow_html=True,
