@@ -30,6 +30,7 @@ get_api_key = agent_engine.get_api_key
 get_contextual_service_tip = agent_engine.get_contextual_service_tip
 run_homepulse_agent = agent_engine.run_homepulse_agent
 
+CITY_OPTS = ["Bengaluru", "Mumbai", "Delhi NCR", "Hyderabad", "Pune", "Chennai", "Kolkata", "Other"]
 HOUSEHOLD_OPTS = [
     "Working couple",
     "Family with kids",
@@ -53,17 +54,21 @@ SEASON_OPTS = ["Regular Week", "Pre-Festival / Guests Coming", "Pre-Summer Heat"
 
 
 def render_profile_fields(hs: dict[str, Any], key_prefix: str) -> dict[str, Any]:
-    """Shared non-invasive 3-question household setup form (used in both Welcome Pop-Up and Post-Booking Check-In)."""
-    st.markdown("**1. Your household & daily cleaning help**")
-    cur_hh = hs.get("household_type") if hs.get("household_type") in HOUSEHOLD_OPTS else HOUSEHOLD_OPTS[0]
-    new_hh = st.selectbox("Who stays in your household?", HOUSEHOLD_OPTS, index=HOUSEHOLD_OPTS.index(cur_hh), key=f"{key_prefix}_hh")
+    """Shared non-invasive 3-question household setup form (blank by default on new profiles)."""
+    is_done = bool(hs.get("profile_completed"))
 
-    c1, c2 = st.columns(2)
-    cur_ht = hs.get("home_type") if hs.get("home_type") in HOME_SIZE_OPTS else "2-3BHK Apartment"
-    new_ht = c1.selectbox("Home Size", HOME_SIZE_OPTS, index=HOME_SIZE_OPTS.index(cur_ht), key=f"{key_prefix}_ht")
+    st.markdown("**1. Your household, city & daily cleaning help**")
+    cur_city_idx = CITY_OPTS.index(hs["city"]) if (is_done and hs.get("city") in CITY_OPTS) else None
+    new_city = st.selectbox("City", CITY_OPTS, index=cur_city_idx, placeholder="Select your city...", key=f"{key_prefix}_city")
 
-    cur_m = hs.get("daily_maid") if hs.get("daily_maid") in MAID_OPTS else MAID_OPTS[0]
-    new_maid = c2.selectbox("Daily Maid?", MAID_OPTS, index=MAID_OPTS.index(cur_m), key=f"{key_prefix}_maid")
+    cur_hh_idx = HOUSEHOLD_OPTS.index(hs["household_type"]) if (is_done and hs.get("household_type") in HOUSEHOLD_OPTS) else None
+    new_hh = st.selectbox("Who stays in your household?", HOUSEHOLD_OPTS, index=cur_hh_idx, placeholder="Select household type...", key=f"{key_prefix}_hh")
+
+    cur_ht_idx = HOME_SIZE_OPTS.index(hs["home_type"]) if (is_done and hs.get("home_type") in HOME_SIZE_OPTS) else None
+    new_ht = st.selectbox("Home Size", HOME_SIZE_OPTS, index=cur_ht_idx, placeholder="Select home size...", key=f"{key_prefix}_ht")
+
+    cur_m_idx = MAID_OPTS.index(hs["daily_maid"]) if (is_done and hs.get("daily_maid") in MAID_OPTS) else None
+    new_maid = st.selectbox("Regular Househelp / Maid?", MAID_OPTS, index=cur_m_idx, placeholder="Select maid status...", key=f"{key_prefix}_maid")
     new_hc = st.text_input(
         "Other / Custom household note (optional)",
         value=hs.get("home_custom_note", ""),
@@ -84,11 +89,11 @@ def render_profile_fields(hs: dict[str, Any], key_prefix: str) -> dict[str, Any]
 
     st.divider()
     st.markdown("**3. What relevant alerts should bring you back (Zero Coupon Spam)?**")
-    cur_p = hs.get("update_pref") if hs.get("update_pref") in REMINDER_PREF_OPTS else REMINDER_PREF_OPTS[0]
-    new_pref = st.selectbox("Relevant Reminder Preference", REMINDER_PREF_OPTS, index=REMINDER_PREF_OPTS.index(cur_p), key=f"{key_prefix}_pref")
+    cur_p_idx = REMINDER_PREF_OPTS.index(hs["update_pref"]) if (is_done and hs.get("update_pref") in REMINDER_PREF_OPTS) else None
+    new_pref = st.selectbox("Relevant Reminder Preference", REMINDER_PREF_OPTS, index=cur_p_idx, placeholder="Select reminder style...", key=f"{key_prefix}_pref")
 
-    cur_s = hs.get("season") if hs.get("season") in SEASON_OPTS else SEASON_OPTS[0]
-    new_season = st.selectbox("Current Home Context / Season", SEASON_OPTS, index=SEASON_OPTS.index(cur_s), key=f"{key_prefix}_season")
+    cur_s_idx = SEASON_OPTS.index(hs["season"]) if (is_done and hs.get("season") in SEASON_OPTS) else None
+    new_season = st.selectbox("Current Home Context / Season", SEASON_OPTS, index=cur_s_idx, placeholder="Select current context...", key=f"{key_prefix}_season")
     new_pc = st.text_input(
         "Other / Custom preference (optional)",
         value=hs.get("update_custom_note", ""),
@@ -96,6 +101,7 @@ def render_profile_fields(hs: dict[str, Any], key_prefix: str) -> dict[str, Any]
         key=f"{key_prefix}_pc",
     )
     return {
+        "city": new_city,
         "household_type": new_hh,
         "home_type": new_ht,
         "daily_maid": new_maid,
@@ -108,7 +114,7 @@ def render_profile_fields(hs: dict[str, Any], key_prefix: str) -> dict[str, Any]
     }
 
 
-@st.dialog("👋 Quickly personalize your home (15 sec)")
+@st.dialog("👋 Personalize your home (3 quick taps)")
 def open_home_setup_dialog() -> None:
     st.caption("Share 3 basic, non-invasive home details so we can recommend the right home service at the right time.")
     hs_cur = st.session_state["home_state"]
@@ -118,9 +124,21 @@ def open_home_setup_dialog() -> None:
         save_btn = b1.form_submit_button("💾 Save My Home", type="primary", use_container_width=True)
         skip_btn = b2.form_submit_button("Skip for now", use_container_width=True)
         if save_btn:
-            hs_cur["profile_completed"] = True
-            hs_cur.update(vals)
-            st.rerun()
+            if not vals["household_type"] or not vals["home_type"] or not vals["daily_maid"]:
+                st.warning("Please select your Household Type, Home Size, and Maid status so HomePulse AI doesn't guess.")
+            else:
+                hs_cur["profile_completed"] = True
+                hs_cur["city"] = vals["city"] or "Bengaluru"
+                hs_cur["household_type"] = vals["household_type"]
+                hs_cur["home_type"] = vals["home_type"]
+                hs_cur["daily_maid"] = vals["daily_maid"]
+                hs_cur["home_custom_note"] = vals["home_custom_note"]
+                hs_cur["appliances"] = vals["appliances"]
+                hs_cur["appliance_custom_note"] = vals["appliance_custom_note"]
+                hs_cur["update_pref"] = vals["update_pref"] or REMINDER_PREF_OPTS[0]
+                hs_cur["season"] = vals["season"] or "Regular Week"
+                hs_cur["update_custom_note"] = vals["update_custom_note"]
+                st.rerun()
         elif skip_btn:
             st.rerun()
 
@@ -373,6 +391,7 @@ def init_state(persona_key: str = "Start Fresh (Blank Home — Recommended)") ->
     st.session_state["persona_key"] = persona_key
     st.session_state["home_state"] = base
     st.session_state["active_screen"] = "UC Home"
+    st.session_state["ai_mode"] = "ask"
     st.session_state["selected_category"] = "Cleaning & Pest Control"
     st.session_state["checkin_consent"] = None
     st.session_state["checkin_saved"] = False
@@ -398,6 +417,7 @@ if "home_state" not in st.session_state or st.session_state.get("persona_key") n
 
 def go_to_ai_with_prompt(prompt_text: str) -> None:
     st.session_state["prefill_prompt"] = prompt_text
+    st.session_state["ai_mode"] = "ask"
     st.session_state["active_screen"] = "HomePulse AI"
 
 
@@ -420,6 +440,9 @@ def render_agent_result(res: dict[str, Any], api_key: str = "") -> None:
     args = res.get("args") or {}
     model_used = res.get("model_used", "unknown")
     latency_ms = res.get("latency_ms", 0)
+
+    if str(model_used).startswith("fallback"):
+        st.info("Live Gemini API was temporarily busy — showing honest offline backup guidance below (see Agent Decision Trace for details).")
 
     if tool == "ask_clarifying_followup":
         st.markdown(
@@ -714,10 +737,12 @@ if active == "UC Home":
     h_cta1, h_cta2 = st.columns(2)
     with h_cta1:
         if st.button("✨ Ask HomePulse AI", type="primary", use_container_width=True, key="hero_ask"):
+            st.session_state["ai_mode"] = "ask"
             st.session_state["active_screen"] = "HomePulse AI"
             st.rerun()
     with h_cta2:
         if st.button("📷 Snap Home Issue", use_container_width=True, key="hero_snap"):
+            st.session_state["ai_mode"] = "photo"
             st.session_state["active_screen"] = "HomePulse AI"
             st.rerun()
 
@@ -879,16 +904,21 @@ elif active == "Post-Booking Check-In":
         """
 <div class="uc-hero" style="padding:0.75rem 0.95rem;">
   <div class="uc-status-row"><span>9:41</span><span>5G &nbsp; 🔋 88%</span></div>
-  <div class="uc-loc-title">⭐ Rate Your Completed Service</div>
-  <div class="uc-loc-sub">Cleaning &amp; Pest Control &bull; Full Home Deep Cleaning</div>
+  <div class="uc-loc-title">⭐ Post-Booking Check-In (Simulated)</div>
+  <div class="uc-loc-sub">Example: Right after completing Full Home Deep Cleaning</div>
 </div>
 """,
         unsafe_allow_html=True,
     )
 
-    st.markdown('<div class="m-card"><div class="m-h3">How did your cleaning visit go?</div><p class="m-small">Today UC only asks for Phone, Name, Email, DOB & Anniversary — zero home context.</p></div>', unsafe_allow_html=True)
+    st.markdown('<div class="m-card"><div class="m-h3">How did your cleaning visit go?</div><p class="m-small">Simulated post-booking moment: Today UC only asks for Phone, Name, Email, DOB & Anniversary — zero home context.</p></div>', unsafe_allow_html=True)
     rating = st.slider("Service Rating", 1, 5, 5, format="%d ★")
-    st.caption(f"Rated **{rating} ★** — Smooth booking completed.")
+    if rating >= 4:
+        st.caption(f"Rated **{rating} ★** — Smooth booking completed.")
+    elif rating == 3:
+        st.caption("Rated **3 ★** — Finished okay with minor hassles.")
+    else:
+        st.caption(f"Rated **{rating} ★** — Sorry this visit had friction. HomePulse will focus on clear scope & zero spam.")
 
     st.markdown(
         """
@@ -929,10 +959,33 @@ elif active == "Post-Booking Check-In":
         with st.form("mobile_profile_form"):
             vals = render_profile_fields(hs, "chk")
             if st.form_submit_button("💾 Save Home Profile", type="primary", use_container_width=True):
-                hs["profile_completed"] = True
-                hs.update(vals)
-                st.session_state["checkin_saved"] = True
-                st.rerun()
+                if not vals["household_type"] or not vals["home_type"] or not vals["daily_maid"]:
+                    st.warning("Please select your Household Type, Home Size, and Maid status first.")
+                else:
+                    hs["profile_completed"] = True
+                    hs["city"] = vals["city"] or "Bengaluru"
+                    hs["household_type"] = vals["household_type"]
+                    hs["home_type"] = vals["home_type"]
+                    hs["daily_maid"] = vals["daily_maid"]
+                    hs["home_custom_note"] = vals["home_custom_note"]
+                    hs["appliances"] = vals["appliances"]
+                    hs["appliance_custom_note"] = vals["appliance_custom_note"]
+                    hs["update_pref"] = vals["update_pref"] or REMINDER_PREF_OPTS[0]
+                    hs["season"] = vals["season"] or "Regular Week"
+                    hs["update_custom_note"] = vals["update_custom_note"]
+                    if not hs["past_bookings"]:
+                        hs["past_bookings"].append(
+                            {
+                                "category": "Cleaning & Pest Control",
+                                "service": "Full Home Deep Cleaning (Rated Check-In)",
+                                "days_ago": 1,
+                                "included_note": "Standard machine deep clean.",
+                                "excluded_note": "Cabinet interiors & heavy chimney grease excluded.",
+                                "pro_note": f"Rated {rating} ★ during post-booking check-in.",
+                            }
+                        )
+                    st.session_state["checkin_saved"] = True
+                    st.rerun()
 
         if st.session_state.get("checkin_saved"):
             st.success("Saved! HomePulse AI now personalizes recommendations & smart zero-coupon alerts to your home.")
@@ -973,9 +1026,19 @@ elif active == "HomePulse AI":
         if st.button(btn_lbl, use_container_width=True, key="edit_home_inline"):
             open_home_setup_dialog()
 
-    tab_ask, tab_snap = st.tabs(["💬 Ask / Plan Service", "📷 Snap Home Issue"])
+    # Explicit 2-button mode switch so 'Snap Home Issue' lands directly in Photo mode!
+    cur_mode = st.session_state.get("ai_mode", "ask")
+    m_btn1, m_btn2 = st.columns(2)
+    with m_btn1:
+        if st.button("💬 Ask / Plan Service", type="primary" if cur_mode == "ask" else "secondary", use_container_width=True, key="mode_ask"):
+            st.session_state["ai_mode"] = "ask"
+            st.rerun()
+    with m_btn2:
+        if st.button("📷 Snap Home Issue", type="primary" if cur_mode == "photo" else "secondary", use_container_width=True, key="mode_photo"):
+            st.session_state["ai_mode"] = "photo"
+            st.rerun()
 
-    with tab_ask:
+    if cur_mode == "ask":
         st.caption("Tap a real scenario or describe your own home & appliances:")
         q1, q2 = st.columns(2)
         quick_prompts = [
@@ -1008,7 +1071,7 @@ elif active == "HomePulse AI":
                 st.session_state["last_result"] = res
                 st.rerun()
 
-    with tab_snap:
+    else:
         st.markdown(
             """
 <div class="m-card-amber">
@@ -1145,6 +1208,6 @@ for idx, (scr_key, scr_lbl) in enumerate(dock_items):
         st.rerun()
 
 st.markdown(
-    '<div class="mentor-hint">Tip for mentors &amp; testers: Open the left sidebar (&gt;) to switch personas or inspect Part 7 Guardrail Telemetry.</div>',
+    '<div class="mentor-hint">Independent PM prototype &middot; No UC account, booking, or scraping &middot; Zero discounts. Open left sidebar (&gt;) for personas &amp; Part 7 Telemetry.</div>',
     unsafe_allow_html=True,
 )

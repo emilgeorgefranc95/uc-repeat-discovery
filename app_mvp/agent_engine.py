@@ -179,7 +179,7 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
     "Demo A: Lapsed Cleaning (2BHK · 110d ago)": {
         "label": "Demo A: Lapsed · Home Cleaning 110d ago",
         "profile_completed": True,
-        "household_type": "Family with parents",
+        "household_type": "Family with elderly parents",
         "home_type": "2-3BHK Apartment",
         "city": "Bengaluru",
         "season": "Pre-Festival / Guests Coming",
@@ -204,10 +204,10 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
     "Demo B: Returning Family (3BHK · 8+ Bookings)": {
         "label": "Demo B: Returning · 8+ Bookings · Scope & Small Jobs",
         "profile_completed": True,
-        "household_type": "Family with kids & elders",
+        "household_type": "Family with kids",
         "home_type": "2-3BHK Apartment",
         "city": "Bengaluru",
-        "season": "Regular Weekday Upkeep",
+        "season": "Regular Week",
         "daily_maid": "Yes (daily sweeping, mopping, dishes)",
         "home_custom_note": "Family with kids/elders; bought multi-visit cleaning packs; hates sales calls.",
         "appliances": ["AC", "Kitchen Chimney", "Washing Machine", "Geyser", "Modular Kitchen Cabinets"],
@@ -621,24 +621,49 @@ def _fallback_response(
 
     if has_image:
         return {
-            "tool": "identify_issue_from_photo",
+            "tool": "advise_no_booking_needed",
             "args": {
-                "headline": "Wall / Surface Issue Identified (Offline Fallback)",
-                "what_photo_shows": "Uploaded home issue photo (live Gemini Vision unavailable: " + reason + ").",
-                "matched_uc_category": "Painting & Upgrade",
-                "matched_service": "Wall Putty & Dampness Touch-Up Inspection",
-                "book_club_or_skip": "CLUB_WITH_OTHER_TASKS",
-                "safe_quick_check_first": "Check if the wall feels damp after rain or near a bathroom pipe before repainting.",
-                "usually_included": "Scraping loose putty, primer coat, and finish touch-up per estimate.",
-                "usually_extra_to_confirm": "Root plumbing/external waterproofing is billed separately if seepage is active.",
-                "smart_clubbing_idea": "Pair with a quick plumbing seal check if the patch sits next to a bathroom or balcony.",
-                "context_signals_used": [state.get("home_type", "Home"), state.get("season", "Current season")],
+                "headline": "Live photo check temporarily unavailable — please retry or describe it",
+                "verdict_type": "TRY_DIY_FIRST",
+                "plain_explanation": (
+                    "Live Gemini Vision could not inspect your photo right now (" + reason + "), "
+                    "so HomePulse AI refuses to guess what is in the image."
+                ),
+                "diy_or_next_step": "Tap 'Inspect Photo' again in a few seconds, or switch to 'Ask / Plan Service' and describe the issue in 1 sentence.",
+                "suggested_chore_to_save": "",
+                "context_signals_used": ["Live vision unavailable — refused to guess"],
             },
             "model_used": f"fallback ({reason})",
             "latency_ms": 0,
         }
 
-    if any(w in msg for w in ("one tap", "dripping", "single", "just one", "loose switch", "small")) and len(state.get("pending_chores", [])) <= 1:
+    if any(w in msg for w in ("one tap", "dripping", "single", "just one", "loose switch", "small fix", "plumbing", "tap")):
+        handyman_chores = [
+            c for c in state.get("pending_chores", [])
+            if any(k in c.lower() for k in ("tap", "pipe", "switch", "leak", "hinge", "door", "wiring", "socket", "flush", "sink", "plumb", "electr"))
+        ]
+        if len(handyman_chores) >= 2:
+            return {
+                "tool": "plan_smart_clubbing",
+                "args": {
+                    "headline": "Club your pending plumbing/electrical fixes into one visit",
+                    "clubbing_rationale": "Same-specialist handyman visit: combining 2+ small plumbing/electrical fixes avoids paying standalone visit overhead for one tiny tap.",
+                    "recommended_club_items": [
+                        {
+                            "category": "Electrician, Plumber & Carpenter",
+                            "service_name": "Bundled Small Fixes (" + ", ".join(handyman_chores[:2]) + ")",
+                            "why_it_fits_your_home": "Matches the small handyman chores you already saved, handled in one visit.",
+                            "usually_included": "Diagnosis, tightening, washer change, and standard labor for booked items.",
+                            "usually_extra": "Spare parts, branded valves, or additional fixtures added on-site.",
+                        }
+                    ],
+                    "intentionally_skipped": "Skipped cleaning and appliance categories since they require different specialists.",
+                    "before_pro_arrives_tip": "List every minor fixture upfront so the technician brings basic washers/screws and quotes parts clearly before replacing.",
+                    "context_signals_used": [f"Matching handyman chores: {len(handyman_chores)}"],
+                },
+                "model_used": f"fallback ({reason})",
+                "latency_ms": 0,
+            }
         return {
             "tool": "advise_no_booking_needed",
             "args": {
@@ -646,11 +671,11 @@ def _fallback_response(
                 "verdict_type": "SAVE_TO_CLUB_LATER",
                 "plain_explanation": (
                     "For a single small job like one dripping tap, booking a standalone visit often isn't worth "
-                    "the platform and visit overhead. Save it to your Pending Chores list until 2 to 3 small tasks add up."
+                    "the platform and visit overhead. Save it to your Pending Chores list until 2 to 3 small handyman tasks add up."
                 ),
-                "diy_or_next_step": "Check if the tap aerator or handle screw is just loose. Once another small electrical or plumbing chore comes up, club them in one visit.",
+                "diy_or_next_step": "Check if the tap aerator or handle screw is just loose. Once another small plumbing or electrical chore comes up, club them in one visit.",
                 "suggested_chore_to_save": "Dripping kitchen tap fix",
-                "context_signals_used": [f"Pending chores: {len(state.get('pending_chores', []))}", state.get("home_type", "")],
+                "context_signals_used": ["Single small plumbing/handyman job", "Zero unrelated cleaning pushed"],
             },
             "model_used": f"fallback ({reason})",
             "latency_ms": 0,
@@ -799,7 +824,21 @@ def get_contextual_service_tip(category: str, state: dict[str, Any]) -> dict[str
     if category not in CORE_CATEGORIES:
         category = next(iter(CORE_CATEGORIES.keys()))
     info = CORE_CATEGORIES[category]
-    has_maid = "yes" in str(state.get("daily_maid", "")).lower()
+
+    # On a blank home profile, NEVER make personalized recommendations — show public scope info only!
+    if not state.get("profile_completed"):
+        return {
+            "badge": "Public Scope Guide · Set Up Home to Personalize",
+            "badge_tone": "info",
+            "message": (
+                f"You haven't shared your household setup yet, so HomePulse AI won't guess what your home needs. "
+                f"Typical {category} scope includes: {info['usually_included'][0]}."
+            ),
+            "club_idea": f"Common exclusion to verify before booking: {info['usually_extra'][0]}.",
+            "suggested_prompt": f"I'm looking at {category}. Ask me 2 quick questions about my home so you can tell me whether I need this right now or should skip.",
+        }
+
+    has_maid = any(w in str(state.get("daily_maid", "")).lower() for w in ("yes", "part-time", "weekly"))
     appliances = set(state.get("appliances", []))
     past = state.get("past_bookings", [])
     recent_same = [b for b in past if b.get("category") == category and int(b.get("days_ago", 999)) <= 45]
