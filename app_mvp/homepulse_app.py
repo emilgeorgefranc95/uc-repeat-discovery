@@ -282,10 +282,12 @@ def init_state(persona_key: str = "Persona A: Lapsed Cleaning (2BHK · 110d ago)
     st.session_state["checkin_consent"] = None
     st.session_state["checkin_saved"] = False
     st.session_state["prefill_prompt"] = ""
+    st.session_state["active_query"] = ""
     st.session_state["last_result"] = None
     st.session_state["telemetry"] = {
         "total_runs": 0,
         "tools": {
+            "ask_clarifying_followup": 0,
             "advise_no_booking_needed": 0,
             "plan_smart_clubbing": 0,
             "recommend_cross_category_next": 0,
@@ -318,13 +320,69 @@ def record_telemetry(result: dict[str, Any]) -> None:
         tel["restraint_count"] += 1
 
 
-def render_agent_result(res: dict[str, Any]) -> None:
+def render_agent_result(res: dict[str, Any], api_key: str = "") -> None:
     tool = res.get("tool", "")
     args = res.get("args") or {}
     model_used = res.get("model_used", "unknown")
     latency_ms = res.get("latency_ms", 0)
 
-    if tool == "advise_no_booking_needed":
+    if tool == "ask_clarifying_followup":
+        st.markdown(
+            f"""
+<div class="m-card-violet">
+  <span class="m-pill pill-violet">Smart Clarification &middot; Avoiding Blind Guesses</span>
+  <div class="m-h3">{args.get('headline', '2 quick checks before I recommend anything')}</div>
+  <p class="m-body" style="margin:0;">{args.get('why_asking', 'Sharing these quick details lets me tell you honestly whether to book, club, or skip.')}</p>
+</div>
+""",
+            unsafe_allow_html=True,
+        )
+        qs = (args.get("questions") or [])[:3]
+        run_id = st.session_state["telemetry"]["total_runs"]
+        with st.form(f"clarify_form_{run_id}"):
+            collected: list[tuple[str, str, str]] = []
+            for idx, qobj in enumerate(qs):
+                q_txt = qobj.get("question", f"Question {idx + 1}")
+                opts = list(qobj.get("options") or ["Not sure"])
+                if "Other (type below)" not in opts:
+                    opts.append("Other (type below)")
+                st.markdown(f"**{idx + 1}. {q_txt}**")
+                choice = st.radio(
+                    f"Select answer for Q{idx + 1}",
+                    opts,
+                    key=f"cl_rad_{run_id}_{idx}",
+                    label_visibility="collapsed",
+                )
+                custom = st.text_input(
+                    f"Custom / Other note for Q{idx + 1} (optional)",
+                    key=f"cl_txt_{run_id}_{idx}",
+                    placeholder="Type anything specific (e.g., 3 years old, last serviced 10 months ago)...",
+                    label_visibility="collapsed",
+                )
+                collected.append((q_txt, choice, custom))
+                if idx < len(qs) - 1:
+                    st.divider()
+
+            if st.form_submit_button("✨ Submit Answers & Get Final Advice", type="primary", use_container_width=True):
+                qa_pairs: list[tuple[str, str]] = []
+                for q_txt, choice, custom in collected:
+                    ans = custom.strip() if (custom.strip() and choice == "Other (type below)") else (
+                        f"{choice} ({custom.strip()})" if custom.strip() else choice
+                    )
+                    qa_pairs.append((q_txt, ans))
+                orig_q = st.session_state.get("active_query") or st.session_state.get("prefill_prompt") or "Advise on my home service need."
+                with st.spinner("Using your exact answers to give a tailored recommendation..."):
+                    final_res = run_homepulse_agent(
+                        orig_q,
+                        st.session_state["home_state"],
+                        api_key,
+                        followup_qa=qa_pairs,
+                    )
+                record_telemetry(final_res)
+                st.session_state["last_result"] = final_res
+                st.rerun()
+
+    elif tool == "advise_no_booking_needed":
         vtype = args.get("verdict_type", "SKIP_NOT_NEEDED")
         badge_map = {
             "SKIP_NOT_NEEDED": "Honest Restraint · Skip Booking",
@@ -508,6 +566,7 @@ with st.sidebar:
     m2.metric("Restraint %", restraint_pct)
     if runs > 0:
         st.caption(
+            f"Clarify (`{tel['tools'].get('ask_clarifying_followup', 0)}`) · "
             f"Skip/Wait (`{tel['tools']['advise_no_booking_needed']}`) · "
             f"Club (`{tel['tools']['plan_smart_clubbing']}`) · "
             f"Next (`{tel['tools']['recommend_cross_category_next']}`) · "
@@ -804,16 +863,28 @@ elif active == "HomePulse AI":
     )
 
     api_key = get_api_key(st.secrets if hasattr(st, "secrets") else None)
+
+    # Transparent Home Context strip so users ALWAYS see & edit what the AI knows!
+    apps_short = ", ".join(hs["appliances"][:4]) + ("..." if len(hs["appliances"]) > 4 else "")
+    ctx_l, ctx_r = st.columns([3.2, 1.3])
+    with ctx_l:
+        st.caption(f"🏠 **AI knows:** {hs['home_type']} · Maid: {hs['daily_maid'].split('(')[0].strip()} · Appliances: {apps_short or 'None'} · {len(hs['past_bookings'])} past booking(s)")
+    with ctx_r:
+        if st.button("✏️ Edit Home", use_container_width=True, key="edit_home_inline"):
+            st.session_state["active_screen"] = "Post-Booking Check-In"
+            st.session_state["checkin_consent"] = "yes"
+            st.rerun()
+
     tab_ask, tab_snap = st.tabs(["💬 Ask / Plan Service", "📷 Snap Home Issue"])
 
     with tab_ask:
-        st.caption("Tap a real scenario or type your own home question:")
+        st.caption("Tap a real scenario or describe your own home & appliances:")
         q1, q2 = st.columns(2)
         quick_prompts = [
+            ("💧 3-Yr-Old RO / AC Check", "I have a 3-year-old water purifier and 2 ACs at home. Does AC & Appliance Repair make sense for me right now?"),
             ("🎉 Club With Deep Clean", "I'm booking living room deep cleaning next week before guests arrive. What other related cross-category services make sense to club with it, and what should I skip?"),
             ("🚰 1 Dripping Tap — Worth It?", "Just one kitchen tap is dripping slowly. Should I book Urban Company right now just for this?"),
             ("🛡️ Cleaned 30d Ago — Skip?", "I already did full home cleaning 30 days ago and I have a daily maid. Do I really need to book any cleaning service right now?"),
-            ("📋 2nd Visit Scope Check", "My 2nd full home deep cleaning visit is coming up. Based on my past booking notes, what is usually included vs charged extra (like cabinet interiors) before the pro arrives?"),
         ]
         for idx, (lbl, ptxt) in enumerate(quick_prompts):
             target_col = q1 if idx % 2 == 0 else q2
@@ -825,14 +896,15 @@ elif active == "HomePulse AI":
             "What do you need help deciding?",
             value=st.session_state.get("prefill_prompt", ""),
             height=82,
-            placeholder="e.g., Guests coming Friday, chimney is greasy and one switch is loose...",
+            placeholder="e.g., I have a 3-year-old RO purifier and 2 ACs — should I get them serviced? Or: guests coming Friday...",
         )
 
         if st.button("✨ Get Honest AI Guidance", type="primary", use_container_width=True, key="m_run_text"):
             if not user_q.strip():
                 st.warning("Type a short question or tap a scenario above.")
             else:
-                with st.spinner("Checking your Home Profile & booking history..."):
+                st.session_state["active_query"] = user_q.strip()
+                with st.spinner("Checking your Home Profile & deciding if I need 2 quick details..."):
                     res = run_homepulse_agent(user_q.strip(), hs, api_key)
                 record_telemetry(res)
                 st.session_state["last_result"] = res
@@ -868,7 +940,7 @@ elif active == "HomePulse AI":
 
     if st.session_state.get("last_result"):
         st.divider()
-        render_agent_result(st.session_state["last_result"])
+        render_agent_result(st.session_state["last_result"], api_key=api_key)
 
 
 # ---------------------------------------------------------------------

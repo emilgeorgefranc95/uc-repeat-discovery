@@ -167,9 +167,9 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
         "city": "Bengaluru",
         "season": "Pre-Festival / Guests Coming",
         "daily_maid": "Yes (daily sweeping, mopping, dishes)",
-        "home_custom_note": "Living with parents; dad uses local contacts for planned repairs, UC used for 6-month deep cleans.",
+        "home_custom_note": "2BHK apartment; regular maid cleans daily, UC used for occasional deep cleans.",
         "appliances": ["AC", "Kitchen Chimney", "RO Purifier", "Ceiling Fans & Lights", "Sofa / Upholstery"],
-        "appliance_custom_note": "Living room has fabric sofa + 4 ceiling fans that collect grease.",
+        "appliance_custom_note": "Fabric sofa + 4 ceiling fans; 3-year-old RO purifier and 2 ACs (last service dates not logged yet).",
         "update_pref": "Quiet in-app only (zero push notifications)",
         "update_custom_note": "Only want to know what related services can be clubbed when I book.",
         "past_bookings": [
@@ -274,10 +274,43 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
     },
 }
 
-# Native Gemini Function Declarations (4 distinct customer-side tools)
+# Native Gemini Function Declarations (5 distinct customer-side tools)
 GEMINI_TOOLS = [
     {
         "functionDeclarations": [
+            {
+                "name": "ask_clarifying_followup",
+                "description": (
+                    "INTELLIGENT CLARIFICATION TOOL. Choose this tool on the FIRST turn when the user asks "
+                    "whether a service makes sense (e.g., AC/RO/appliance check, repair, or home upkeep) OR "
+                    "mentions owning an appliance (e.g., '3-year-old water purifier'), AND critical decision facts "
+                    "are missing from their profile (such as when it was last serviced, current symptoms/issues, "
+                    "or whether guests/events are coming up). Ask ONLY 2 short, practical questions with 3-4 quick-tap "
+                    "answer options each so the user can reply in 5 seconds instead of you guessing blindly. "
+                    "NEVER call this tool if the user ALREADY answered your follow-up questions in this thread."
+                ),
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "headline": {"type": "STRING", "description": "Short friendly 1-line intro like '2 quick checks so I do not guess blindly'"},
+                        "why_asking": {"type": "STRING", "description": "1 short sentence explaining why these 2 details decide whether to book or skip."},
+                        "questions": {
+                            "type": "ARRAY",
+                            "items": {
+                                "type": "OBJECT",
+                                "properties": {
+                                    "question": {"type": "STRING", "description": "Short plain-English question (e.g., 'When was your RO purifier last serviced?')"},
+                                    "options": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "3 to 4 crisp tap-able choices (UI automatically adds an Other/Custom input)."},
+                                },
+                                "required": ["question", "options"],
+                            },
+                            "description": "Exactly 2 short high-value questions (never more than 3).",
+                        },
+                        "context_signals_used": {"type": "ARRAY", "items": {"type": "STRING"}},
+                    },
+                    "required": ["headline", "why_asking", "questions", "context_signals_used"],
+                },
+            },
             {
                 "name": "advise_no_booking_needed",
                 "description": (
@@ -410,14 +443,15 @@ GEMINI_TOOLS = [
 SYSTEM_PROMPT = """You are UC HomePulse AI, an honest, pull-based, customer-side Home Service Helper prototype for Indian households (built as an independent PM discovery prototype, no affiliation with Urban Company).
 
 STRICT RULES (NEVER VIOLATE):
-1. ALWAYS call exactly ONE of the 4 provided tools. Never reply with plain unstructured text when a tool fits.
+1. ALWAYS call exactly ONE of the 5 provided tools. Never reply with plain unstructured text.
 2. NEVER mention or suggest discounts, coupons, promo codes, memberships, subscriptions, cashback, or price cuts.
 3. NEVER mention or suggest InstaHelp (excluded from scope).
 4. NEVER claim to book a service, call a technician, or access the user's real Urban Company account.
-5. HONEST RESTRAINT FIRST: If the user recently serviced that category (<60 days), or their daily maid already handles basic routine cleaning, or the chore is a single tiny low-ticket job (like 1 dripping tap or 1 loose switch) with no other pending chores to club, or it's a 2-minute DIY fix, YOU MUST call `advise_no_booking_needed` and honestly advise them to SKIP or SAVE TO CLUB LATER.
-6. Use crisp, warm, everyday Indian English — zero corporate jargon, no em-dashes, short scannable sentences.
-7. Ground every recommendation explicitly in the user's Home Profile, Past Bookings, Pending Chores, City/Season, and any Custom "Other" notes they typed.
-8. If an image is attached, ALWAYS inspect what is genuinely visible and call `identify_issue_from_photo` (unless the image is clearly not a home issue, in which case call `advise_no_booking_needed` politely).
+5. BE INTELLIGENT — ASK BEFORE GUESSING: If the user asks whether an appliance, repair, or category makes sense right now (e.g., AC, water purifier/RO, geyser, washing machine) AND key facts like "when was it last serviced?" or "any symptoms?" are NOT in their Home Profile or message, call `ask_clarifying_followup` to ask 2 crisp questions with quick-tap choices BEFORE deciding! HOWEVER, if FOLLOW-UP ANSWERS are already provided in the prompt, NEVER call `ask_clarifying_followup` again — give a decisive final recommendation (or honest skip!).
+6. HONEST RESTRAINT FIRST: Once you have enough facts, if the user recently serviced that category (<60 days), or their daily maid already handles basic routine cleaning, or the appliance was recently serviced and works fine, or it is a single tiny low-ticket job (like 1 dripping tap) with no other pending chores to club, YOU MUST call `advise_no_booking_needed` and honestly advise them to SKIP or SAVE TO CLUB LATER.
+7. NEVER reference assumptions that are not explicitly written in HOME PROFILE or USER REQUEST.
+8. Use crisp, warm, everyday Indian English — zero corporate jargon, no em-dashes, short scannable sentences.
+9. If an image is attached, ALWAYS inspect what is genuinely visible and call `identify_issue_from_photo` (unless the image is clearly not a home issue, in which case call `advise_no_booking_needed` politely).
 """
 
 
@@ -459,14 +493,56 @@ def _fallback_response(
     state: dict[str, Any],
     has_image: bool,
     reason: str,
+    followup_qa: list[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Deterministic safety net if API key is missing or rate-limited."""
     msg = user_message.lower()
+    qa_txt = " ".join(f"{q} {a}" for q, a in (followup_qa or [])).lower()
     has_maid = "yes" in str(state.get("daily_maid", "")).lower()
     recent_clean = any(
         b.get("category") == "Cleaning & Pest Control" and int(b.get("days_ago", 999)) <= 45
         for b in state.get("past_bookings", [])
     )
+
+    if followup_qa and any(w in qa_txt for w in ("working fine", "completely fine", "2 months ago", "within the last 3")):
+        return {
+            "tool": "advise_no_booking_needed",
+            "args": {
+                "headline": "Skip booking right now, your appliances are in good shape",
+                "verdict_type": "SKIP_NOT_NEEDED",
+                "plain_explanation": (
+                    "Since your appliances were serviced recently and are working fine with no symptoms, "
+                    "there is no need to spend on a service visit right now."
+                ),
+                "diy_or_next_step": "Check back before peak summer or after 6 to 9 months if cooling drops or water taste changes.",
+                "suggested_chore_to_save": "",
+                "context_signals_used": ["Recent service confirmed in follow-up", "No current symptoms reported"],
+            },
+            "model_used": f"fallback ({reason})",
+            "latency_ms": 0,
+        }
+
+    if not followup_qa and not has_image and any(w in msg for w in ("purifier", "ro ", "ac ", "appliance", "geyser", "washing machine")):
+        return {
+            "tool": "ask_clarifying_followup",
+            "args": {
+                "headline": "2 quick checks so I don't guess blindly",
+                "why_asking": "Knowing when your appliance was last serviced and whether it shows any issues helps decide whether to book or skip.",
+                "questions": [
+                    {
+                        "question": "When was your appliance / water purifier last serviced?",
+                        "options": ["Within the last 3–6 months", "6–12 months ago", "Over a year ago / Never", "Not sure"],
+                    },
+                    {
+                        "question": "Are you noticing any early issues right now?",
+                        "options": ["Working completely fine", "Weak cooling or slight taste/flow change", "Making noise or leaking"],
+                    },
+                ],
+                "context_signals_used": [state.get("home_type", "Home"), "Last service date missing"],
+            },
+            "model_used": f"fallback ({reason})",
+            "latency_ms": 0,
+        }
 
     if has_image:
         return {
@@ -559,19 +635,31 @@ def run_homepulse_agent(
     api_key: str,
     image_bytes: bytes | None = None,
     image_mime: str | None = None,
+    followup_qa: list[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Call Gemini with native tool calling (+ optional Vision photo) and return structured result."""
+    """Call Gemini with native tool calling (+ optional Vision photo + follow-up Q&A) and return structured result."""
     if not api_key:
-        return _fallback_response(user_message, state, bool(image_bytes), "GEMINI_API_KEY not set")
+        return _fallback_response(user_message, state, bool(image_bytes), "GEMINI_API_KEY not set", followup_qa)
 
     ctx = format_home_context(state)
+    qa_block = ""
+    if followup_qa:
+        lines = [f"- Q: {q}\n  User Answer: {a}" for q, a in followup_qa]
+        qa_block = (
+            "\n\nFOLLOW-UP ANSWERS ALREADY PROVIDED BY USER (DO NOT call ask_clarifying_followup again — give a final verdict now!):\n"
+            + "\n".join(lines)
+        )
+
     parts: list[dict[str, Any]] = [
         {
             "text": (
                 f"{ctx}\n\n"
-                f"USER REQUEST:\n{user_message.strip()}\n\n"
-                "Choose the single most helpful tool. Remember: NEVER suggest discounts/coupons or InstaHelp, "
-                "and honestly call `advise_no_booking_needed` if no booking is warranted right now."
+                f"USER REQUEST:\n{user_message.strip()}"
+                f"{qa_block}\n\n"
+                "Choose the single most helpful tool. Remember: NEVER suggest discounts/coupons or InstaHelp. "
+                "If key details like last-service timing or symptoms are missing and no follow-up answers exist yet, "
+                "call `ask_clarifying_followup` (max 2 short questions). Otherwise give a final decisive verdict and "
+                "honestly call `advise_no_booking_needed` if no booking is warranted right now."
             )
         }
     ]
@@ -627,7 +715,7 @@ def run_homepulse_agent(
         except Exception as exc:
             last_err = f"{model_name}: {str(exc)[:100]}"
 
-    return _fallback_response(user_message, state, bool(image_bytes), last_err or "API error")
+    return _fallback_response(user_message, state, bool(image_bytes), last_err or "API error", followup_qa)
 
 
 def get_contextual_service_tip(category: str, state: dict[str, Any]) -> dict[str, Any]:
