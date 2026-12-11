@@ -163,6 +163,7 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
     "Start Fresh (Blank Home — Recommended)": {
         "label": "Start Fresh (Enter Your Own Real Home)",
         "profile_completed": False,
+        "household_type": "Not shared yet",
         "home_type": "Not shared yet",
         "city": "Bengaluru",
         "season": "Not shared yet",
@@ -170,7 +171,7 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
         "home_custom_note": "",
         "appliances": [],
         "appliance_custom_note": "",
-        "update_pref": "Quiet in-app only (zero push notifications)",
+        "update_pref": "Home-matched upkeep alerts (RO / AC / seasonal, zero coupon spam)",
         "update_custom_note": "",
         "past_bookings": [],
         "pending_chores": [],
@@ -178,6 +179,7 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
     "Demo A: Lapsed Cleaning (2BHK · 110d ago)": {
         "label": "Demo A: Lapsed · Home Cleaning 110d ago",
         "profile_completed": True,
+        "household_type": "Family with parents",
         "home_type": "2-3BHK Apartment",
         "city": "Bengaluru",
         "season": "Pre-Festival / Guests Coming",
@@ -185,7 +187,7 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
         "home_custom_note": "2BHK apartment; regular maid cleans daily, UC used for occasional deep cleans.",
         "appliances": ["AC", "Kitchen Chimney", "RO Purifier", "Ceiling Fans & Lights", "Sofa / Upholstery"],
         "appliance_custom_note": "Fabric sofa + 4 ceiling fans; 3-year-old RO purifier and 2 ACs (last service dates not logged yet).",
-        "update_pref": "Quiet in-app only (zero push notifications)",
+        "update_pref": "Cross-category & clubbing tips before festivals or guests",
         "update_custom_note": "Only want to know what related services can be clubbed when I book.",
         "past_bookings": [
             {
@@ -202,6 +204,7 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
     "Demo B: Returning Family (3BHK · 8+ Bookings)": {
         "label": "Demo B: Returning · 8+ Bookings · Scope & Small Jobs",
         "profile_completed": True,
+        "household_type": "Family with kids & elders",
         "home_type": "2-3BHK Apartment",
         "city": "Bengaluru",
         "season": "Regular Weekday Upkeep",
@@ -209,7 +212,7 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
         "home_custom_note": "Family with kids/elders; bought multi-visit cleaning packs; hates sales calls.",
         "appliances": ["AC", "Kitchen Chimney", "Washing Machine", "Geyser", "Modular Kitchen Cabinets"],
         "appliance_custom_note": "Want clarity on cabinet exterior vs. interior before pro arrives.",
-        "update_pref": "Quiet in-app only (zero push notifications)",
+        "update_pref": "Past service record, scope & preferred pro alerts",
         "update_custom_note": "Personalize strictly from my past bookings — zero sales calls.",
         "past_bookings": [
             {
@@ -234,15 +237,16 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
     "Demo C: Anti-Spam Couple (2BHK · Muted Promos)": {
         "label": "Demo C: Returned · Muted Coupon Spam",
         "profile_completed": True,
+        "household_type": "Working couple",
         "home_type": "2-3BHK Apartment",
         "city": "Bengaluru",
         "season": "Monsoon / Humidity",
         "daily_maid": "Yes (daily sweeping, mopping, dishes)",
-        "home_custom_note": "Working couple; multiple appliance brands; turned OFF all UC marketing notifications.",
+        "home_custom_note": "Working couple; multiple appliance brands; turned OFF generic coupon notifications.",
         "appliances": ["RO Purifier", "AC", "Geyser", "Washing Machine", "Painted Interior Walls"],
         "appliance_custom_note": "Small peeling putty patch near balcony wall after rain.",
-        "update_pref": "Quiet in-app only (zero push notifications)",
-        "update_custom_note": "Only booking alerts — zero generic discount pushes.",
+        "update_pref": "Home-matched upkeep alerts (RO / AC / seasonal, zero coupon spam)",
+        "update_custom_note": "Only relevant booking & home upkeep alerts, never discount blasts.",
         "past_bookings": [
             {
                 "category": "Cleaning & Pest Control",
@@ -448,10 +452,12 @@ STRICT RULES (NEVER VIOLATE):
 4. NEVER claim to book a service, call a technician, or access the user's real Urban Company account.
 5. NEVER INVENT UNSTATED HOME FACTS: Check HOME PROFILE carefully. If Daily Maid is "Not shared yet", NEVER mention a daily maid! If Pending Chores is "None", NEVER invent dusty fans or sofa stains! ONLY cite facts explicitly present in HOME PROFILE, PAST BOOKINGS, USER REQUEST, or FOLLOW-UP ANSWERS.
 6. STRICT REAL-WORLD CLUBBING RATIONALE:
-   - NEVER club unrelated trades into "one visit" (for example, an RO water purifier technician CANNOT do sofa shampooing or fan dusting!).
-   - Same-visit clubbing ONLY applies within the same trade/specialist (e.g., Cleaning crew: deep clean + sofa + fans; Handyman: tap + switch + hinge; Appliance tech: RO + geyser/AC check).
-   - Cross-category pairing ONLY applies when there is a real causal sequence (e.g., Kitchen Clean BEFORE Pest Control gel; Plumbing seal check BEFORE Wall Painting) or shared event (moving in / festival), and must clearly note separate specialists.
-   - If the user has ONE clear standalone need (like an RO purifier red light), recommend ONLY that 1 focused service using `recommend_cross_category_next` instead of forcing irrelevant add-ons!
+   - NEVER club unrelated trades into "one technician visit" (for example, an RO water purifier technician CANNOT do sofa shampooing or fan dusting!).
+   - Valid clubbing follows 3 clear real-world rationales (and you must state WHICH rationale applies):
+     (A) Same-Trade 1-Visit Club: Same specialist handles 2+ tasks in one visit (Cleaning crew: deep clean + sofa + fans; Handyman: tap + switch + hinge; Appliance tech: RO + geyser/AC/washing machine).
+     (B) Same-Room / Water-Zone Pair (Separate Specialists, Same Weekend): e.g., RO Purifier sits in the kitchen water line, so if the user ALSO owns a kitchen chimney or has an under-sink leak/pest issue, pairing kitchen-zone upkeep on the same blocked weekend morning makes sense (clearly note separate specialist).
+     (C) Causal Sequence: Kitchen Clean BEFORE Pest Control gel; Plumbing seal check BEFORE Wall Painting touch-up.
+   - If the user has ONE clear standalone need (like an RO red light on a blank profile with no other owned appliances listed), recommend ONLY that 1 focused service using `recommend_cross_category_next` instead of forcing irrelevant extras!
 7. BE INTELLIGENT — ASK BEFORE GUESSING: If key facts like "when was it last serviced?" or "any symptoms?" are missing and no FOLLOW-UP ANSWERS exist yet, call `ask_clarifying_followup` (max 2 short questions with quick-tap choices). Once FOLLOW-UP ANSWERS exist, NEVER call `ask_clarifying_followup` again — give a final decisive verdict!
 8. HONEST RESTRAINT FIRST: If the appliance was serviced recently and works fine, or the user recently booked that category (<60 days), or it's a single tiny low-ticket fix better saved for later, call `advise_no_booking_needed`.
 9. Use crisp, warm, everyday Indian English — zero corporate jargon, no em-dashes, short scannable sentences.
@@ -481,7 +487,7 @@ def format_home_context(state: dict[str, Any]) -> str:
     chores = state.get("pending_chores", [])
     return (
         f"HOME PROFILE:\n"
-        f"- Home Type: {state.get('home_type')} | City: {state.get('city')} | Current Context/Season: {state.get('season')}\n"
+        f"- Household Type: {state.get('household_type', 'Not shared yet')} | Home Size: {state.get('home_type')} | City: {state.get('city')} | Season/Context: {state.get('season')}\n"
         f"- Daily Maid: {state.get('daily_maid')}\n"
         f"- Custom Home Note: {state.get('home_custom_note') or 'None'}\n"
         f"- Key Appliances & Surfaces: {', '.join(state.get('appliances', [])) or 'None specified'}\n"
@@ -797,3 +803,43 @@ def get_contextual_service_tip(category: str, state: dict[str, Any]) -> dict[str
         "club_idea": f"Common exclusion to verify upfront: {info['usually_extra'][0]}.",
         "suggested_prompt": f"Based on my home profile and past bookings, does {category} make sense for my home right now, and what is usually included vs extra?",
     }
+
+
+def build_smart_reentry_nudge(state: dict[str, Any]) -> dict[str, str]:
+    """Generate a concrete, zero-coupon Day-45 smart notification preview showing how UC brings users back in 90d."""
+    hh = state.get("household_type", "Your household")
+    apps = state.get("appliances") or []
+    pref = state.get("update_pref", "")
+    season = state.get("season", "this season")
+    past_cats = {b.get("category") for b in state.get("past_bookings", [])}
+
+    if "RO Purifier" in apps and "AC & Appliance Repair" not in past_cats:
+        title = "Quick check on your RO Purifier? (Zero coupons)"
+        body = (
+            f"Hi! For a {hh.lower()} using an RO purifier, filters usually need a quick check every 6 to 9 months. "
+            "Tap HomePulse AI for 2 quick questions to see if yours is actually due or fine to skip."
+        )
+        prompt = "I got a home-matched reminder about my RO purifier. Do I actually need to service or change filters right now?"
+    elif "AC" in apps and "AC & Appliance Repair" not in past_cats:
+        title = f"AC filter check ahead of {season.lower()}?"
+        body = (
+            f"Based on your {state.get('home_type', 'home')} setup ({hh}), an AC foam-jet check prevents weak cooling. "
+            "Tap to check in 10 seconds whether your ACs need service or can wait."
+        )
+        prompt = "I got a reminder about my AC. Based on my home profile, does AC servicing make sense right now or should I skip?"
+    elif "Kitchen Chimney" in apps:
+        title = "Kitchen chimney & deep-clean clubbing check"
+        body = (
+            f"For a {hh.lower()} with a kitchen chimney, degreasing pairs cleanly in the same kitchen zone. "
+            "Tap HomePulse AI to check if it's due or better skipped."
+        )
+        prompt = "I own a kitchen chimney. Does kitchen chimney degreasing make sense right now, or can I club it with something else?"
+    else:
+        title = "Quiet 45-day HomePulse check-in (Zero spam)"
+        body = (
+            f"Tailored to your {state.get('home_type', 'home')} ({hh}) · Preference: {pref}. "
+            "Have 2–3 small home chores piling up? Tap to see if they are worth clubbing into one visit."
+        )
+        prompt = "Based on my household profile and past bookings, is there anything genuinely worth checking in my home right now, or should I skip?"
+
+    return {"title": title, "body": body, "prompt": prompt}
