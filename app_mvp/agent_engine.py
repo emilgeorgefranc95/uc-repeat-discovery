@@ -1,0 +1,684 @@
+"""UC HomePulse AI — Customer-Side Multi-Tool Agent Engine.
+
+Constraints (strictly enforced):
+- 100% customer-side: works strictly from user-entered home context, past service notes,
+  and public Indian home-maintenance knowledge.
+- Never scrapes Urban Company, never books services, never logs into UC accounts.
+- Never recommends discounts, coupons, memberships, price cuts, or InstaHelp.
+- Uses Gemini REST API with native Function Calling + Vision (no extra pip dependencies).
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import time
+from typing import Any
+
+import requests
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# Public-knowledge catalog of Urban Company core categories (InstaHelp excluded per brief)
+CORE_CATEGORIES: dict[str, dict[str, Any]] = {
+    "Home Cleaning": {
+        "short": "Deep clean (bathroom, kitchen, sofa, full home)",
+        "icon": "🧽",
+        "typical_cycle_days": 150,
+        "maid_covers_routine": True,
+        "usually_included": [
+            "Machine scrubbing of floors, tiles, and bathroom fittings",
+            "Exterior wiping of kitchen cabinets, counters, and tiles",
+            "Window glass, tracks, ceiling fans, and cobweb removal",
+        ],
+        "usually_extra": [
+            "Interior emptying & cleaning of kitchen/wardrobe cabinets",
+            "Heavy oil/grease chimney dismantling or appliance interiors",
+            "Balcony pigeon-net / stubborn paint-stain scraping",
+        ],
+        "common_clubbing_pairs": [
+            "Sofa / mattress shampooing (uses machine extraction daily maids lack)",
+            "Kitchen chimney & exhaust degreasing",
+            "Bathroom hard-water descaling & silicone re-sealing",
+        ],
+    },
+    "Plumbing, Electrical & Carpentry": {
+        "short": "Taps, leaks, switches, fans, minor fittings",
+        "icon": "🔧",
+        "typical_cycle_days": 90,
+        "maid_covers_routine": False,
+        "usually_included": [
+            "Diagnosis and labor for standard fixture repair or replacement",
+            "Minor tightening, washer change, or standard switch replacement",
+        ],
+        "usually_extra": [
+            "Spare parts, branded valves, conceal-pipe wall breaking, or wiring rolls",
+            "Additional fixtures added on-site beyond the booked task count",
+        ],
+        "common_clubbing_pairs": [
+            "Combine 2–3 small fixes (dripping tap + loose switch + noisy exhaust fan) in one visit",
+            "Pair geyser safety check with bathroom mixer/tap maintenance",
+        ],
+    },
+    "AC & Appliance Repair": {
+        "short": "AC jet service, RO purifier, washing machine, fridge, geyser",
+        "icon": "❄️",
+        "typical_cycle_days": 180,
+        "maid_covers_routine": False,
+        "usually_included": [
+            "Foam-jet coil & filter cleaning (for AC servicing) or standard inspection",
+            "Basic drainage line flush and airflow/cooling check",
+        ],
+        "usually_extra": [
+            "Gas top-up/refill (only after verified leak test), PCB/capacitor or spare parts",
+            "Pipe insulation replacement or outdoor-unit bracket work",
+        ],
+        "common_clubbing_pairs": [
+            "Service all home ACs together before summer/monsoon",
+            "Pair RO filter check with kitchen chimney degreasing",
+        ],
+    },
+    "Painting & Wall Care": {
+        "short": "Peeling putty, wall dampness touch-up, room repainting",
+        "icon": "🎨",
+        "typical_cycle_days": 365,
+        "maid_covers_routine": False,
+        "usually_included": [
+            "Site measurement, surface assessment, and written scope estimate",
+            "Scraping loose paint, primer + putty coat, and finish coats per quote",
+        ],
+        "usually_extra": [
+            "Root waterproofing for active external/bathroom pipe seepage",
+            "Heavy furniture shifting or woodwork/enamel polishing unless added",
+        ],
+        "common_clubbing_pairs": [
+            "Check nearby bathroom/balcony plumbing seal first if dampness is causing peeling putty",
+            "Pair post-paint dust cleanup with deep cleaning after drying",
+        ],
+    },
+    "Pest Control": {
+        "short": "Cockroach gel, ant/termite treatment, kitchen pest shield",
+        "icon": "🛡️",
+        "typical_cycle_days": 180,
+        "maid_covers_routine": False,
+        "usually_included": [
+            "Odorless gel baiting in kitchen hinges, sinks, and drainage corners",
+            "Follow-up guidance on post-treatment wiping boundaries",
+        ],
+        "usually_extra": [
+            "Bedbug or termite drilling treatment (separate specialized scope)",
+            "Full-home spraying beyond kitchen/bathroom zones",
+        ],
+        "common_clubbing_pairs": [
+            "Schedule kitchen deep cleaning BEFORE gel pest control (never wash gel away right after)",
+            "Pair drainage/sink-pipe seal check to stop entry points",
+        ],
+    },
+    "Salon & Grooming": {
+        "short": "At-home haircut, grooming, skincare, spa",
+        "icon": "✂️",
+        "typical_cycle_days": 45,
+        "maid_covers_routine": False,
+        "usually_included": [
+            "Single-use hygiene consumables, sanitized tools, and post-session cleanup",
+        ],
+        "usually_extra": [
+            "Add-on treatments, premium brand upgrades, or extra family members",
+        ],
+        "common_clubbing_pairs": [
+            "Bundle routine grooming + skincare/head massage in one slot before events/festivals",
+        ],
+    },
+}
+
+DEMO_PERSONAS: dict[str, dict[str, Any]] = {
+    "Persona A: Lapsed Cleaning (2BHK · 110d ago)": {
+        "label": "Persona A: Lapsed · Home Cleaning 110d ago",
+        "profile_completed": True,
+        "home_type": "2-3BHK Apartment",
+        "city": "Bengaluru",
+        "season": "Pre-Festival / Guests Coming",
+        "daily_maid": "Yes (daily sweeping, mopping, dishes)",
+        "home_custom_note": "Living with parents; dad uses local contacts for planned repairs, UC used for 6-month deep cleans.",
+        "appliances": ["AC", "Kitchen Chimney", "RO Purifier", "Ceiling Fans & Lights", "Sofa / Upholstery"],
+        "appliance_custom_note": "Living room has fabric sofa + 4 ceiling fans that collect grease.",
+        "update_pref": "Quiet in-app only (zero push notifications)",
+        "update_custom_note": "Only want to know what related services can be clubbed when I book.",
+        "past_bookings": [
+            {
+                "category": "Home Cleaning",
+                "service": "Full Home Deep Cleaning",
+                "days_ago": 110,
+                "included_note": "Floors, bathrooms, fans, exterior kitchen wipe.",
+                "excluded_note": "Sofa shampooing & inside kitchen cabinets were not included.",
+                "pro_note": "Preferred 1st deep-cleaning pro (was unavailable twice when re-checking).",
+            }
+        ],
+        "pending_chores": ["Living room ceiling fans dusty", "Fabric sofa has light stains"],
+    },
+    "Persona B: Returning Family (3BHK · 8+ Bookings)": {
+        "label": "Persona B: Returning · 8+ Bookings · Scope & Small Jobs",
+        "profile_completed": True,
+        "home_type": "2-3BHK Apartment",
+        "city": "Bengaluru",
+        "season": "Regular Weekday Upkeep",
+        "daily_maid": "Yes (daily sweeping, mopping, dishes)",
+        "home_custom_note": "Family with kids/elders; bought multi-visit cleaning packs; hates sales calls.",
+        "appliances": ["AC", "Kitchen Chimney", "Washing Machine", "Geyser", "Modular Kitchen Cabinets"],
+        "appliance_custom_note": "Want clarity on cabinet exterior vs. interior before pro arrives.",
+        "update_pref": "Quiet in-app only (zero push notifications)",
+        "update_custom_note": "Personalize strictly from my past bookings — zero sales calls.",
+        "past_bookings": [
+            {
+                "category": "Home Cleaning",
+                "service": "Full Home Deep Cleaning (Visit 1 of 2)",
+                "days_ago": 65,
+                "included_note": "Floors, bathrooms, kitchen counter, exterior cabinet wipe.",
+                "excluded_note": "Cabinet interiors & heavy chimney grease were excluded.",
+                "pro_note": "Good overall; had minor missed corners fixed after follow-up.",
+            },
+            {
+                "category": "Home Cleaning",
+                "service": "Bathroom Maintenance Clean",
+                "days_ago": 25,
+                "included_note": "Tiles, WC, mirror, tap descaling.",
+                "excluded_note": "Exhaust fan dismantling excluded.",
+                "pro_note": "Smooth weekday visit.",
+            },
+        ],
+        "pending_chores": ["Slowly dripping kitchen tap"],
+    },
+    "Persona C: Anti-Spam Couple (2BHK · Muted Promos)": {
+        "label": "Persona C: Returned · Muted Coupon Spam",
+        "profile_completed": True,
+        "home_type": "2-3BHK Apartment",
+        "city": "Bengaluru",
+        "season": "Monsoon / Humidity",
+        "daily_maid": "Yes (daily sweeping, mopping, dishes)",
+        "home_custom_note": "Working couple; multiple appliance brands; turned OFF all UC marketing notifications.",
+        "appliances": ["RO Purifier", "AC", "Geyser", "Washing Machine", "Painted Interior Walls"],
+        "appliance_custom_note": "Small peeling putty patch near balcony wall after rain.",
+        "update_pref": "Quiet in-app only (zero push notifications)",
+        "update_custom_note": "Only booking alerts — zero generic discount pushes.",
+        "past_bookings": [
+            {
+                "category": "Home Cleaning",
+                "service": "Bathroom & Deep Clean",
+                "days_ago": 20,
+                "included_note": "Machine deep clean with professional chemicals.",
+                "excluded_note": "Wall touch-ups excluded.",
+                "pro_note": "Trained pro; liked cleaning chemicals.",
+            },
+            {
+                "category": "AC & Appliance Repair",
+                "service": "Water Purifier (RO) Service",
+                "days_ago": 40,
+                "included_note": "Filter check & TDS test.",
+                "excluded_note": "Replacement candles billed separately.",
+                "pro_note": "Smooth visit.",
+            },
+        ],
+        "pending_chores": ["Peeling wall putty near balcony door"],
+    },
+    "New User (Start From Scratch)": {
+        "label": "Build My Own Home (Custom Test)",
+        "profile_completed": False,
+        "home_type": "2-3BHK Apartment",
+        "city": "Bengaluru",
+        "season": "Regular Week",
+        "daily_maid": "No daily maid",
+        "home_custom_note": "",
+        "appliances": ["AC", "Geyser"],
+        "appliance_custom_note": "",
+        "update_pref": "Quiet in-app only (zero push notifications)",
+        "update_custom_note": "",
+        "past_bookings": [
+            {
+                "category": "Home Cleaning",
+                "service": "Bathroom / Home Deep Clean",
+                "days_ago": 45,
+                "included_note": "Standard machine deep clean.",
+                "excluded_note": "Appliance interiors excluded.",
+                "pro_note": "Smooth first visit.",
+            }
+        ],
+        "pending_chores": [],
+    },
+}
+
+# Native Gemini Function Declarations (4 distinct customer-side tools)
+GEMINI_TOOLS = [
+    {
+        "functionDeclarations": [
+            {
+                "name": "advise_no_booking_needed",
+                "description": (
+                    "HONESTY / NON-NUDGE GUARDRAIL TOOL. Choose this tool whenever the customer does NOT "
+                    "need to book a Urban Company service right now: e.g., (a) they already serviced that "
+                    "category recently (<60 days), (b) their daily maid covers routine cleaning, "
+                    "(c) the issue is a quick safe 2-minute DIY check first, OR (d) it is a single tiny "
+                    "low-cost chore (like 1 dripping tap or 1 loose switch) that isn't worth a standalone "
+                    "booking fee and should be saved to their Pending Home Chores list until 2–3 tasks accumulate."
+                ),
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "headline": {"type": "STRING", "description": "Short clear headline like 'Skip booking right now' or 'Save this tiny fix to club later'"},
+                        "verdict_type": {"type": "STRING", "enum": ["SKIP_NOT_NEEDED", "TRY_DIY_FIRST", "SAVE_TO_CLUB_LATER"]},
+                        "plain_explanation": {"type": "STRING", "description": "2-3 crisp layman sentences explaining WHY not to book right now, referencing their exact home setup or recent booking date."},
+                        "diy_or_next_step": {"type": "STRING", "description": "Concrete safe 2-minute check OR exact advice on when it becomes worth booking."},
+                        "suggested_chore_to_save": {"type": "STRING", "description": "Optional short label (3-6 words) to add to their Pending Home Chores list, or empty string if nothing to save."},
+                        "context_signals_used": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "List of 2-4 exact home-profile or booking-history facts used."},
+                    },
+                    "required": ["headline", "verdict_type", "plain_explanation", "diy_or_next_step", "context_signals_used"],
+                },
+            },
+            {
+                "name": "plan_smart_clubbing",
+                "description": (
+                    "Choose this tool when the customer is planning/booking a specific service (e.g., living room "
+                    "deep cleaning before guests) OR wants to combine 2+ small pending chores into one worthwhile "
+                    "visit so they avoid standalone small-job overhead. NEVER recommend discounts or coupons, and "
+                    "explicitly skip anything already covered by their daily maid or recent bookings (<60 days)."
+                ),
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "headline": {"type": "STRING", "description": "Short clear clubbing headline"},
+                        "recommended_club_items": {
+                            "type": "ARRAY",
+                            "items": {
+                                "type": "OBJECT",
+                                "properties": {
+                                    "category": {"type": "STRING"},
+                                    "service_name": {"type": "STRING"},
+                                    "why_it_fits_your_home": {"type": "STRING"},
+                                    "usually_included": {"type": "STRING"},
+                                    "usually_extra": {"type": "STRING"},
+                                },
+                                "required": ["category", "service_name", "why_it_fits_your_home", "usually_included", "usually_extra"],
+                            },
+                            "description": "1 to 2 genuinely relevant cross-category or related tasks to club.",
+                        },
+                        "intentionally_skipped": {"type": "STRING", "description": "What you deliberately did NOT suggest because their daily maid or recent booking already covers it."},
+                        "before_pro_arrives_tip": {"type": "STRING", "description": "1 practical scope/preparation check so there are zero on-site surprises."},
+                        "context_signals_used": {"type": "ARRAY", "items": {"type": "STRING"}},
+                    },
+                    "required": ["headline", "recommended_club_items", "intentionally_skipped", "before_pro_arrives_tip", "context_signals_used"],
+                },
+            },
+            {
+                "name": "recommend_cross_category_next",
+                "description": (
+                    "Choose this tool when the customer asks what else their home might genuinely need between "
+                    "bookings (Days 15-90) or asks about scope/inclusions for a repeat booking, AND there IS a real "
+                    "unmet gap based on their appliances, season, and past bookings (NOT covered by daily maid or "
+                    "recently serviced). Recommend at most 2 services. Zero discounts or coupons."
+                ),
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "headline": {"type": "STRING"},
+                        "recommendations": {
+                            "type": "ARRAY",
+                            "items": {
+                                "type": "OBJECT",
+                                "properties": {
+                                    "category": {"type": "STRING"},
+                                    "service_name": {"type": "STRING"},
+                                    "why_now": {"type": "STRING"},
+                                    "usually_included": {"type": "STRING"},
+                                    "usually_extra": {"type": "STRING"},
+                                },
+                                "required": ["category", "service_name", "why_now", "usually_included", "usually_extra"],
+                            },
+                        },
+                        "intentionally_skipped": {"type": "STRING", "description": "Categories skipped because of recent service or daily maid."},
+                        "context_signals_used": {"type": "ARRAY", "items": {"type": "STRING"}},
+                    },
+                    "required": ["headline", "recommendations", "intentionally_skipped", "context_signals_used"],
+                },
+            },
+            {
+                "name": "identify_issue_from_photo",
+                "description": (
+                    "Choose this tool when the user uploads a photo of a home issue (e.g., peeling wall paint/putty, "
+                    "damp patch, leaky tap, greasy chimney, dusty AC, electrical switch) and needs to know what it "
+                    "looks like, which exact Urban Company core category handles it, safe DIY check first, "
+                    "what is usually included vs extra, and whether to book standalone, club, or skip."
+                ),
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "headline": {"type": "STRING"},
+                        "what_photo_shows": {"type": "STRING", "description": "Plain-English description of what is visible in the photo (never fabricate details not visible)."},
+                        "matched_uc_category": {"type": "STRING", "description": "One of the 6 core UC categories (never InstaHelp), or 'DIY / No Service Needed'."},
+                        "matched_service": {"type": "STRING"},
+                        "book_club_or_skip": {"type": "STRING", "enum": ["BOOK_STANDALONE", "CLUB_WITH_OTHER_TASKS", "TRY_DIY_OR_SKIP"]},
+                        "safe_quick_check_first": {"type": "STRING", "description": "1-2 safe checks before paying an inspection fee."},
+                        "usually_included": {"type": "STRING"},
+                        "usually_extra_to_confirm": {"type": "STRING", "description": "Exact exclusions/add-ons to ask upfront before approving work."},
+                        "smart_clubbing_idea": {"type": "STRING", "description": "Optional related task from their home profile/pending chores that pairs well, or 'None needed'."},
+                        "context_signals_used": {"type": "ARRAY", "items": {"type": "STRING"}},
+                    },
+                    "required": [
+                        "headline",
+                        "what_photo_shows",
+                        "matched_uc_category",
+                        "matched_service",
+                        "book_club_or_skip",
+                        "safe_quick_check_first",
+                        "usually_included",
+                        "usually_extra_to_confirm",
+                        "smart_clubbing_idea",
+                        "context_signals_used",
+                    ],
+                },
+            },
+        ]
+    }
+]
+
+SYSTEM_PROMPT = """You are UC HomePulse AI, an honest, pull-based, customer-side Home Service Helper prototype for Indian households (built as an independent PM discovery prototype, no affiliation with Urban Company).
+
+STRICT RULES (NEVER VIOLATE):
+1. ALWAYS call exactly ONE of the 4 provided tools. Never reply with plain unstructured text when a tool fits.
+2. NEVER mention or suggest discounts, coupons, promo codes, memberships, subscriptions, cashback, or price cuts.
+3. NEVER mention or suggest InstaHelp (excluded from scope).
+4. NEVER claim to book a service, call a technician, or access the user's real Urban Company account.
+5. HONEST RESTRAINT FIRST: If the user recently serviced that category (<60 days), or their daily maid already handles basic routine cleaning, or the chore is a single tiny low-ticket job (like 1 dripping tap or 1 loose switch) with no other pending chores to club, or it's a 2-minute DIY fix, YOU MUST call `advise_no_booking_needed` and honestly advise them to SKIP or SAVE TO CLUB LATER.
+6. Use crisp, warm, everyday Indian English — zero corporate jargon, no em-dashes, short scannable sentences.
+7. Ground every recommendation explicitly in the user's Home Profile, Past Bookings, Pending Chores, City/Season, and any Custom "Other" notes they typed.
+8. If an image is attached, ALWAYS inspect what is genuinely visible and call `identify_issue_from_photo` (unless the image is clearly not a home issue, in which case call `advise_no_booking_needed` politely).
+"""
+
+
+def get_api_key(st_secrets: Any = None) -> str:
+    if st_secrets is not None:
+        try:
+            v = st_secrets.get("GEMINI_API_KEY", "")
+            if v:
+                return str(v).strip()
+        except Exception:
+            pass
+    return os.getenv("GEMINI_API_KEY", "").strip()
+
+
+def format_home_context(state: dict[str, Any]) -> str:
+    bookings_lines = []
+    for b in state.get("past_bookings", []):
+        bookings_lines.append(
+            f"- {b['category']} ({b['service']}), {b['days_ago']} days ago | "
+            f"Included: {b.get('included_note', 'n/a')} | Excluded: {b.get('excluded_note', 'n/a')} | "
+            f"Pro note: {b.get('pro_note', 'n/a')}"
+        )
+    chores = state.get("pending_chores", [])
+    return (
+        f"HOME PROFILE:\n"
+        f"- Home Type: {state.get('home_type')} | City: {state.get('city')} | Current Context/Season: {state.get('season')}\n"
+        f"- Daily Maid: {state.get('daily_maid')}\n"
+        f"- Custom Home Note: {state.get('home_custom_note') or 'None'}\n"
+        f"- Key Appliances & Surfaces: {', '.join(state.get('appliances', [])) or 'None specified'}\n"
+        f"- Custom Appliance/Surface Note: {state.get('appliance_custom_note') or 'None'}\n"
+        f"- Update Preference: {state.get('update_pref')} ({state.get('update_custom_note') or 'no extra note'})\n\n"
+        f"PAST BOOKINGS:\n" + ("\n".join(bookings_lines) if bookings_lines else "- None logged yet") + "\n\n"
+        f"PENDING SMALL CHORES LIST:\n" + (", ".join(chores) if chores else "None")
+    )
+
+
+def _fallback_response(
+    user_message: str,
+    state: dict[str, Any],
+    has_image: bool,
+    reason: str,
+) -> dict[str, Any]:
+    """Deterministic safety net if API key is missing or rate-limited."""
+    msg = user_message.lower()
+    has_maid = "yes" in str(state.get("daily_maid", "")).lower()
+    recent_clean = any(
+        b.get("category") == "Home Cleaning" and int(b.get("days_ago", 999)) <= 45
+        for b in state.get("past_bookings", [])
+    )
+
+    if has_image:
+        return {
+            "tool": "identify_issue_from_photo",
+            "args": {
+                "headline": "Wall / Surface Issue Identified (Offline Fallback)",
+                "what_photo_shows": "Uploaded home issue photo (live Gemini Vision unavailable: " + reason + ").",
+                "matched_uc_category": "Painting & Wall Care",
+                "matched_service": "Wall Putty & Dampness Touch-Up Inspection",
+                "book_club_or_skip": "CLUB_WITH_OTHER_TASKS",
+                "safe_quick_check_first": "Check if the wall feels damp after rain or near a bathroom pipe before repainting.",
+                "usually_included": "Scraping loose putty, primer coat, and finish touch-up per estimate.",
+                "usually_extra_to_confirm": "Root plumbing/external waterproofing is billed separately if seepage is active.",
+                "smart_clubbing_idea": "Pair with a quick plumbing seal check if the patch sits next to a bathroom or balcony.",
+                "context_signals_used": [state.get("home_type", "Home"), state.get("season", "Current season")],
+            },
+            "model_used": f"fallback ({reason})",
+            "latency_ms": 0,
+        }
+
+    if any(w in msg for w in ("one tap", "dripping", "single", "just one", "loose switch", "small")) and len(state.get("pending_chores", [])) <= 1:
+        return {
+            "tool": "advise_no_booking_needed",
+            "args": {
+                "headline": "Hold off on booking UC just for one tiny fix",
+                "verdict_type": "SAVE_TO_CLUB_LATER",
+                "plain_explanation": (
+                    "For a single small job like one dripping tap, booking a standalone visit often isn't worth "
+                    "the platform and visit overhead. Save it to your Pending Chores list until 2 to 3 small tasks add up."
+                ),
+                "diy_or_next_step": "Check if the tap aerator or handle screw is just loose. Once another small electrical or plumbing chore comes up, club them in one visit.",
+                "suggested_chore_to_save": "Dripping kitchen tap fix",
+                "context_signals_used": [f"Pending chores: {len(state.get('pending_chores', []))}", state.get("home_type", "")],
+            },
+            "model_used": f"fallback ({reason})",
+            "latency_ms": 0,
+        }
+
+    if any(w in msg for w in ("do i need", "anything else", "30 days", "recently")) and recent_clean:
+        return {
+            "tool": "advise_no_booking_needed",
+            "args": {
+                "headline": "Skip booking right now, your home is already covered",
+                "verdict_type": "SKIP_NOT_NEEDED",
+                "plain_explanation": (
+                    "Your last Home Cleaning was within the past 45 days"
+                    + (" and your daily maid already handles routine upkeep." if has_maid else ".")
+                    + " There is no urgent reason to spend on another cleaning visit right now."
+                ),
+                "diy_or_next_step": "Check back in 2 to 3 months or before summer/festivals if your AC or kitchen chimney needs attention.",
+                "suggested_chore_to_save": "",
+                "context_signals_used": ["Recent Home Cleaning (<45d)", state.get("daily_maid", "")],
+            },
+            "model_used": f"fallback ({reason})",
+            "latency_ms": 0,
+        }
+
+    return {
+        "tool": "plan_smart_clubbing",
+        "args": {
+            "headline": "Smart tasks to club with your upcoming visit",
+            "recommended_club_items": [
+                {
+                    "category": "Home Cleaning",
+                    "service_name": "Sofa / Upholstery Shampooing or Fan Degreasing",
+                    "why_it_fits_your_home": "Uses deep-extraction machines that a daily maid cannot replicate, especially before guests arrive.",
+                    "usually_included": "Machine vacuuming, foam scrubbing, and wet extraction on booked seats/fans.",
+                    "usually_extra": "Cushion covers inside wash, balcony grill scrubbing, or cabinet interiors.",
+                },
+                {
+                    "category": "AC & Appliance Repair",
+                    "service_name": "Kitchen Chimney or AC Filter Jet Clean",
+                    "why_it_fits_your_home": "Matches your listed appliances and closes a cross-category gap from your last cleaning booking.",
+                    "usually_included": "Filter degreasing / foam-jet coil wash and drainage flush.",
+                    "usually_extra": "Spare parts, motor repair, or AC gas refill (verify leak first).",
+                },
+            ],
+            "intentionally_skipped": "Skipped basic sweeping/mopping since your daily maid covers everyday cleaning.",
+            "before_pro_arrives_tip": "Confirm upfront whether interior cabinets or heavy chimney dismantling are needed so there are no on-site add-on surprises.",
+            "context_signals_used": [state.get("home_type", ""), state.get("daily_maid", ""), state.get("season", "")],
+        },
+        "model_used": f"fallback ({reason})",
+        "latency_ms": 0,
+    }
+
+
+def run_homepulse_agent(
+    user_message: str,
+    state: dict[str, Any],
+    api_key: str,
+    image_bytes: bytes | None = None,
+    image_mime: str | None = None,
+) -> dict[str, Any]:
+    """Call Gemini with native tool calling (+ optional Vision photo) and return structured result."""
+    if not api_key:
+        return _fallback_response(user_message, state, bool(image_bytes), "GEMINI_API_KEY not set")
+
+    ctx = format_home_context(state)
+    parts: list[dict[str, Any]] = [
+        {
+            "text": (
+                f"{ctx}\n\n"
+                f"USER REQUEST:\n{user_message.strip()}\n\n"
+                "Choose the single most helpful tool. Remember: NEVER suggest discounts/coupons or InstaHelp, "
+                "and honestly call `advise_no_booking_needed` if no booking is warranted right now."
+            )
+        }
+    ]
+    if image_bytes and image_mime:
+        parts.append(
+            {
+                "inlineData": {
+                    "mimeType": image_mime,
+                    "data": base64.b64encode(image_bytes).decode("ascii"),
+                }
+            }
+        )
+
+    payload = {
+        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+        "contents": [{"role": "user", "parts": parts}],
+        "tools": GEMINI_TOOLS,
+        "toolConfig": {"functionCallingConfig": {"mode": "ANY"}},
+        "generationConfig": {"temperature": 0.2, "maxOutputTokens": 1000},
+    }
+
+    t0 = time.time()
+    last_err = ""
+    # Use fastest active Gemini 3.5 / 3.x Flash models with automatic fallback
+    for model_name in ("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3-flash-preview", "gemini-flash-lite-latest"):
+        try:
+            resp = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent",
+                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                json=payload,
+                timeout=22,
+            )
+            if resp.status_code in (404, 429, 503):
+                last_err = f"{model_name} HTTP {resp.status_code}"
+                continue
+            resp.raise_for_status()
+            data = resp.json()
+            cands = data.get("candidates") or []
+            if not cands:
+                last_err = f"{model_name} empty candidates"
+                continue
+            out_parts = (cands[0].get("content") or {}).get("parts") or []
+            for p in out_parts:
+                fc = p.get("functionCall")
+                if fc and fc.get("name"):
+                    return {
+                        "tool": fc["name"],
+                        "args": fc.get("args") or {},
+                        "model_used": model_name,
+                        "latency_ms": int((time.time() - t0) * 1000),
+                    }
+            last_err = f"{model_name} returned no functionCall"
+        except Exception as exc:
+            last_err = f"{model_name}: {str(exc)[:100]}"
+
+    return _fallback_response(user_message, state, bool(image_bytes), last_err or "API error")
+
+
+def get_contextual_service_tip(category: str, state: dict[str, Any]) -> dict[str, Any]:
+    """Instant, zero-latency contextual preview when user clicks/hovers a service on the UC Home screen."""
+    info = CORE_CATEGORIES[category]
+    has_maid = "yes" in str(state.get("daily_maid", "")).lower()
+    appliances = set(state.get("appliances", []))
+    past = state.get("past_bookings", [])
+    recent_same = [b for b in past if b.get("category") == category and int(b.get("days_ago", 999)) <= 45]
+    older_same = [b for b in past if b.get("category") == category and int(b.get("days_ago", 999)) > 45]
+
+    if recent_same:
+        days = recent_same[0]["days_ago"]
+        return {
+            "badge": "Honest Restraint: Recently Done",
+            "badge_tone": "skip",
+            "message": (
+                f"You already completed {recent_same[0]['service']} just {days} days ago. "
+                f"Unless something specific came up, you probably don't need to rebook {category} yet."
+            ),
+            "club_idea": (
+                "If another home gap came up instead (like AC/RO or small repairs), ask HomePulse AI before booking."
+            ),
+            "suggested_prompt": f"I completed {recent_same[0]['service']} {days} days ago. Do I actually need anything in {category} right now, or should I skip?",
+        }
+
+    if category == "Home Cleaning":
+        maid_note = (
+            "Since you have a daily maid, skip basic sweeping/mopping and focus only on machine-level deep tasks."
+            if has_maid
+            else "Since you don't have a daily maid, a bundled full-home deep clean saves the most effort."
+        )
+        pair_hint = (
+            "Kitchen Chimney / AC Filter Check"
+            if ("Kitchen Chimney" in appliances or "AC" in appliances)
+            else "Sofa Shampooing or Bathroom Descaling"
+        )
+        past_note = f" (Your last clean was {older_same[0]['days_ago']} days ago.)" if older_same else ""
+        return {
+            "badge": "Personalized for Your Home",
+            "badge_tone": "club",
+            "message": f"{maid_note}{past_note} Best cross-category pair to consider clubbing: <strong>{pair_hint}</strong>.",
+            "club_idea": f"Watch out for common exclusions before booking: {info['usually_extra'][0]}.",
+            "suggested_prompt": f"I'm planning {category} soon ({state.get('season')}). Based on my home setup and past bookings, what related tasks make sense to club, and what should I skip?",
+        }
+
+    if category == "Plumbing, Electrical & Carpentry":
+        chores = state.get("pending_chores", [])
+        if chores:
+            return {
+                "badge": f"Club Your {len(chores)} Pending Chore(s)",
+                "badge_tone": "club",
+                "message": f"You already saved: <strong>{', '.join(chores[:2])}</strong>. Combine 2–3 small fixes in one visit so standalone visit overhead makes sense.",
+                "club_idea": "Always confirm spare-part costs separately before approving on-site replacements.",
+                "suggested_prompt": f"I have these pending chores: {', '.join(chores)}. Should I book Plumbing/Electrical now or wait to club more tasks?",
+            }
+        return {
+            "badge": "Small-Job Restraint Check",
+            "badge_tone": "info",
+            "message": "For just 1 tiny fix (like a dripping tap), it often isn't worth a standalone booking. Club 2–3 small repairs into one visit, or snap a photo first!",
+            "club_idea": "Use HomePulse AI to run a 2-minute check before paying an inspection fee.",
+            "suggested_prompt": "Just one kitchen tap is dripping slowly. Is it worth booking Urban Company right now?",
+        }
+
+    if category == "Painting & Wall Care":
+        return {
+            "badge": "Snap a Photo First",
+            "badge_tone": "photo",
+            "message": "Not sure if peeling paint or wall putty needs a quick touch-up or waterproofing? Snap a photo in HomePulse AI to match the right scope first.",
+            "club_idea": f"Key exclusion to check upfront: {info['usually_extra'][0]}.",
+            "suggested_prompt": "A small patch of wall paint and putty is peeling near my balcony. Which exact service do I need, and what should I check before booking?",
+        }
+
+    return {
+        "badge": "Tailored Scope Preview",
+        "badge_tone": "info",
+        "message": f"Typical cycle: ~{info['typical_cycle_days']} days. Key pair for your home: {info['common_clubbing_pairs'][0]}.",
+        "club_idea": f"Common exclusion to verify upfront: {info['usually_extra'][0]}.",
+        "suggested_prompt": f"Based on my home profile and past bookings, does {category} make sense for my home right now, and what is usually included vs extra?",
+    }
