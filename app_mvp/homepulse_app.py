@@ -9,6 +9,7 @@ Independent PM product-discovery prototype (no affiliation with Urban Company).
 from __future__ import annotations
 
 import copy
+import importlib
 import sys
 from pathlib import Path
 from typing import Any
@@ -19,13 +20,14 @@ APP_DIR = Path(__file__).resolve().parent
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
-from agent_engine import (  # noqa: E402
-    CORE_CATEGORIES,
-    DEMO_PERSONAS,
-    get_api_key,
-    get_contextual_service_tip,
-    run_homepulse_agent,
-)
+import agent_engine  # noqa: E402
+
+importlib.reload(agent_engine)
+CORE_CATEGORIES = agent_engine.CORE_CATEGORIES
+DEMO_PERSONAS = agent_engine.DEMO_PERSONAS
+get_api_key = agent_engine.get_api_key
+get_contextual_service_tip = agent_engine.get_contextual_service_tip
+run_homepulse_agent = agent_engine.run_homepulse_agent
 
 st.set_page_config(
     page_title="Urban Company · HomePulse AI",
