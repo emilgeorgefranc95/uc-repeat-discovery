@@ -631,6 +631,9 @@ def render_agent_result(res: dict[str, Any], api_key: str = "") -> None:
                     st.session_state["home_state"]["pending_chores"].append(svc)
                     st.success(f"Saved '{svc}' to your Pending Chores list.")
 
+    # Render verbatim Included vs Excluded Services card when attached to a Package Memory response
+    package_memory_ui.render_package_scope_card(res)
+
     # Compact mobile-friendly Agent Decision Trace (Part 7 Metrics for Mentors)
     with st.expander("🔍 Agent Decision Trace (Part 7 Audit)", expanded=False):
         signals = args.get("context_signals_used") or []

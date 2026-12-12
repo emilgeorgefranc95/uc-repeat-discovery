@@ -815,12 +815,16 @@ def run_homepulse_agent(
                 for p in out_parts:
                     fc = p.get("functionCall")
                     if fc and fc.get("name"):
-                        return {
-                            "tool": fc["name"],
-                            "args": fc.get("args") or {},
-                            "model_used": model_name,
-                            "latency_ms": int((time.time() - t0) * 1000),
-                        }
+                        return pm.enrich_package_ai_response(
+                            user_message,
+                            state,
+                            {
+                                "tool": fc["name"],
+                                "args": fc.get("args") or {},
+                                "model_used": model_name,
+                                "latency_ms": int((time.time() - t0) * 1000),
+                            },
+                        )
                 last_err = f"{model_name} returned no functionCall"
                 break
             except Exception as exc:

@@ -9,10 +9,24 @@ users without packages, and provides the simulated Sneha test scenario.
 from __future__ import annotations
 
 import copy
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 SNEHA_PACKAGE_TEST_KEY = "Sneha – Package Memory Test"
+_IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def today_ist() -> date:
+    """Return consistent calendar date in IST (UTC+05:30) to prevent UTC/local off-by-one drift."""
+    return datetime.now(_IST).date()
+
+
+def format_readable_date(val: str) -> str:
+    """Return 'YYYY-MM-DD (Month DD, YYYY)' for unambiguous date rendering across UI & AI."""
+    parsed = _parse_iso_date(val)
+    if parsed is None:
+        return val.strip() or "Not recorded"
+    return f"{parsed.isoformat()} ({parsed.strftime('%B %d, %Y').replace(' 0', ' ')})"
 
 
 def _parse_iso_date(val: str) -> date | None:
@@ -39,9 +53,9 @@ def compute_package_status(
     expiry_date: str,
     as_of: date | None = None,
 ) -> str:
-    """Derive package status automatically from expiry date and remaining visits."""
+    """Derive package status automatically from expiry date and remaining visits (IST calendar date)."""
     exp = _parse_iso_date(expiry_date)
-    ref = as_of or date.today()
+    ref = as_of or today_ist()
     if exp is not None and exp < ref:
         return "Expired"
     remaining = compute_remaining_visits(total_visits, completed_visits)
@@ -130,23 +144,23 @@ def get_sneha_test_persona() -> dict[str, Any]:
         "home_type": "2-3BHK Apartment",
         "city": "Bengaluru",
         "season": "Regular Week",
-        "daily_maid": "Yes (daily sweeping, mopping, dishes)",
+        "daily_maid": "Not shared yet",
         "home_custom_note": (
             "Simulated Package Memory test profile (not verified actual purchase records). "
-            "Tracks original multi-visit package inclusions and exclusions before the next visit."
+            "Tracks original multi-visit package inclusions and exclusions."
         ),
         "appliances": ["AC", "Kitchen Chimney", "Washing Machine", "Modular Kitchen Cabinets"],
-        "appliance_custom_note": "Wants clear visibility on cabinet exterior vs interior before booking the remaining visit.",
+        "appliance_custom_note": "Wants clear visibility on original package inclusions vs exclusions.",
         "update_pref": "Past service record, scope & preferred pro alerts",
         "update_custom_note": "No sales calls or booking pressure; allow skipping right now if not ready.",
         "past_bookings": [
             {
                 "category": "Cleaning & Pest Control",
-                "service": "Full Home Deep Cleaning (Visit 1 of 2 – Simulated)",
+                "service": "Full Home Deep Cleaning (Simulated Pack History)",
                 "days_ago": 180,
                 "included_note": "Floors, bathrooms, exterior kitchen cabinets, windows, ceiling fans.",
-                "excluded_note": "Interior cabinets and chimney dismantling were not part of the original pack.",
-                "pro_note": "Visit 1 completed smoothly; 1 visit still remaining in the simulated pack.",
+                "excluded_note": "Interior cabinets, heavy chimney dismantling, and balcony pigeon-net/paint scraping were excluded.",
+                "pro_note": "Visit count and expiry status are tracked in Package Memory.",
             }
         ],
         "pending_chores": [],
@@ -163,34 +177,38 @@ def format_packages_for_ai(packages: list[dict[str, Any]] | None, as_of: date | 
     if not packages:
         return ""
 
-    ref = as_of or date.today()
+    ref = as_of or today_ist()
     blocks: list[str] = []
     for idx, raw in enumerate(packages, start=1):
         p = normalize_package(raw, as_of=ref)
         sim_tag = " [SIMULATED TEST DATA]" if p["is_simulated"] else ""
-        inc_txt = "; ".join(p["original_inclusions"]) if p["original_inclusions"] else "Not recorded"
-        exc_txt = "; ".join(p["original_exclusions"]) if p["original_exclusions"] else "Not recorded"
+        inc_lines = "\n".join(f"    {i}. {item}" for i, item in enumerate(p["original_inclusions"], start=1)) or "    None recorded"
+        exc_lines = "\n".join(f"    {i}. {item}" for i, item in enumerate(p["original_exclusions"], start=1)) or "    None recorded"
         blocks.append(
             f"- Package #{idx}: {p['package_name']}{sim_tag}\n"
-            f"  Category: {p['service_category']} | Status (as of {ref.isoformat()}): {p['package_status']}\n"
-            f"  Purchased: {p['purchase_date']} | Expires: {p['expiry_date']}\n"
+            f"  Category: {p['service_category']}\n"
+            f"  Package Status: {p['package_status']}\n"
+            f"  Purchase Date: {format_readable_date(p['purchase_date'])}\n"
+            f"  EXACT Package Expiry Date: {format_readable_date(p['expiry_date'])}\n"
             f"  Visits: {p['total_visits']} purchased | {p['completed_visits']} completed | {p['remaining_visits']} remaining\n"
-            f"  Original Inclusions (ALREADY COVERED — NO EXTRA CHARGE): {inc_txt}\n"
-            f"  Original Exclusions (NOT INCLUDED — MAY REQUIRE ADDITIONAL PAYMENT): {exc_txt}\n"
+            f"  Original Inclusions ({len(p['original_inclusions'])} items — ALREADY COVERED, NO EXTRA CHARGE):\n{inc_lines}\n"
+            f"  Original Exclusions ({len(p['original_exclusions'])} items — NOT INCLUDED, MAY REQUIRE ADDITIONAL PAYMENT):\n{exc_lines}\n"
             f"  Preservation Note: {p['catalogue_note']}"
         )
 
     return (
-        "\n\nSTORED MULTI-VISIT PACKAGES (PACKAGE MEMORY — AUTHORITATIVE SOURCE):\n"
+        f"\n\nSTORED MULTI-VISIT PACKAGES (PACKAGE MEMORY — AUTHORITATIVE SOURCE; Today's Reference Date in IST: {format_readable_date(ref.isoformat())}):\n"
         + "\n".join(blocks)
         + "\n\nPACKAGE MEMORY RULES (STRICT — FOLLOW WHEN PACKAGES ARE PRESENT):\n"
-        "- Always use the exact stored package inclusions, exclusions, visit counts, and expiry date above instead of guessing.\n"
+        "- Always use the exact stored package inclusions, exclusions, visit counts, status, and EXACT Package Expiry Date above instead of guessing.\n"
+        "- COMPLETE LIST RULE: Whenever the user asks about package inclusions and/or exclusions, you MUST write ALL stored items verbatim DIRECTLY INSIDE plain_explanation or diy_or_next_step (never just say 'see below'), clearly separated under 'Included Services:' (all items) and 'Excluded Services:' (all items), preserving original wording and conditions.\n"
+        "- DATE ACCURACY RULE: Always state the EXACT Package Expiry Date verbatim (e.g., 2026-12-11 / December 11, 2026) consistently in both your response and context_signals_used. NEVER confuse Today's Reference Date with the Package Expiry Date.\n"
+        "- ZERO UNSUPPORTED ASSUMPTIONS RULE: When answering Package Memory questions, use ONLY stored Package Memory facts and what the user explicitly asked. NEVER assume or mention a daily maid or any unstated household arrangement in your response OR in context_signals_used. If a detail is unavailable, explicitly say it is unknown.\n"
         "- NEVER recommend an already-included item as an additional paid service.\n"
-        "- NEVER say or imply that Original Exclusions (such as interior cabinet cleaning or chimney dismantling) are covered by the remaining visit or 'remaining scope' — the remaining visit covers ONLY the Original Inclusions, and any Original Exclusion may require additional payment if added.\n"
-        "- NEVER invent inclusions, exclusions, or expiry dates not listed above.\n"
-        "- NEVER mark a visit as completed unless the user explicitly recorded completion.\n"
-        "- Clearly distinguish services ALREADY INCLUDED in the original package vs services that MAY REQUIRE ADDITIONAL PAYMENT.\n"
-        "- If the user asks to skip, delay, or chooses not to book right now, call `advise_no_booking_needed` respectfully with ZERO booking pressure (and remind them of their exact remaining visits and expiry date calmly)."
+        "- NEVER say or imply that Original Exclusions are covered by a package visit — package visits cover ONLY Original Inclusions, and Original Exclusions may require additional payment.\n"
+        "- NEVER invent inclusions, exclusions, or expiry dates not listed above, and NEVER mark a visit completed unless explicitly recorded.\n"
+        "- If a package is Expired or has 0 remaining visits, state that clearly and do NOT pressure the user to book a replacement.\n"
+        "- If the user asks to skip, delay, or chooses not to book right now, call `advise_no_booking_needed` respectfully with ZERO booking pressure."
     )
 
 
@@ -218,12 +236,44 @@ def package_fallback_response(
     if not any(k in msg for k in pkg_keywords):
         return None
 
-    ref = as_of or date.today()
+    ref = as_of or today_ist()
     p = normalize_package(pkgs[0], as_of=ref)
-    inc_str = ", ".join(p["original_inclusions"]) if p["original_inclusions"] else "Not recorded"
-    exc_str = ", ".join(p["original_exclusions"]) if p["original_exclusions"] else "Not recorded"
+    exp_lbl = format_readable_date(p["expiry_date"])
+    inc_numbered = " | ".join(f"{i}. {item}" for i, item in enumerate(p["original_inclusions"], start=1)) or "None recorded"
+    exc_numbered = " | ".join(f"{i}. {item}" for i, item in enumerate(p["original_exclusions"], start=1)) or "None recorded"
+    status_line = (
+        f"Expired on {exp_lbl} with {p['completed_visits']} of {p['total_visits']} visits completed ({p['remaining_visits']} remaining)"
+        if p["package_status"] == "Expired"
+        else f"{p['package_status']} until {exp_lbl} with {p['completed_visits']} of {p['total_visits']} visits completed ({p['remaining_visits']} remaining)"
+    )
 
-    # Scenario 6: User chooses NOT to book right now (zero booking pressure!)
+    # Expired or 0 remaining visits — honest status & full original scope without booking pressure
+    if p["package_status"] == "Expired" or p["remaining_visits"] <= 0:
+        return {
+            "tool": "advise_no_booking_needed",
+            "args": {
+                "headline": f"Package '{p['package_name']}' is {p['package_status']} ({p['remaining_visits']} of {p['total_visits']} visits remaining)",
+                "verdict_type": "SKIP_NOT_NEEDED",
+                "plain_explanation": (
+                    f"Status: {status_line}. "
+                    f"Included Services: {inc_numbered}. "
+                    f"Excluded Services (may require additional payment): {exc_numbered}."
+                ),
+                "diy_or_next_step": (
+                    "No additional visits can be recorded on this package, and there is no pressure to book a new service right now unless you need one."
+                ),
+                "suggested_chore_to_save": "",
+                "context_signals_used": [
+                    f"Package: {p['package_name']}",
+                    f"Expiry Date: {exp_lbl}",
+                    f"Status: {p['package_status']} ({p['completed_visits']}/{p['total_visits']} completed, {p['remaining_visits']} remaining)",
+                ],
+            },
+            "model_used": f"fallback ({reason})",
+            "latency_ms": 0,
+        }
+
+    # Scenario 6: Active package, user chooses NOT to book right now (zero booking pressure!)
     if any(w in msg for w in ("not book", "don't want to book", "dont want to book", "wait", "skip", "not ready", "later", "pressure")):
         return {
             "tool": "advise_no_booking_needed",
@@ -231,19 +281,18 @@ def package_fallback_response(
                 "headline": "No rush at all — you can hold off on booking right now",
                 "verdict_type": "SKIP_NOT_NEEDED",
                 "plain_explanation": (
-                    f"You have complete flexibility to wait. Your stored package '{p['package_name']}' is currently "
-                    f"{p['package_status']} with {p['remaining_visits']} of {p['total_visits']} visit(s) remaining "
-                    f"and is valid until {p['expiry_date']}. No visit has been marked completed."
+                    f"You have complete flexibility to wait. Your stored package '{p['package_name']}' is {status_line}. "
+                    "No visit has been marked completed."
                 ),
                 "diy_or_next_step": (
-                    f"Come back whenever it suits your schedule before {p['expiry_date']}. "
+                    f"Come back whenever it suits your schedule before {exp_lbl}. "
                     "Your original package inclusions and exclusions stay saved here."
                 ),
                 "suggested_chore_to_save": "",
                 "context_signals_used": [
                     f"Package: {p['package_name']}",
-                    f"Status: {p['package_status']} ({p['remaining_visits']} remaining, expires {p['expiry_date']})",
-                    "Zero booking pressure respected",
+                    f"Expiry Date: {exp_lbl}",
+                    f"Status: {p['package_status']} ({p['remaining_visits']} remaining)",
                 ],
             },
             "model_used": f"fallback ({reason})",
@@ -266,24 +315,23 @@ def package_fallback_response(
                         "service_name": "Excluded Add-On (e.g., Interior Cabinet Cleaning)",
                         "why_it_fits_your_home": (
                             f"Your original package '{p['package_name']}' already covers exterior cabinets, "
-                            "while interior cabinet cleaning is listed under Original Exclusions and may require additional payment."
+                            "while interior cabinet cleaning is listed under Excluded Services and may require additional payment."
                         ),
-                        "usually_included": f"Already covered in your original pack (no extra charge): {inc_str}",
-                        "usually_extra": f"May require additional payment (not in original pack): {exc_str}",
+                        "usually_included": f"Included Services (already covered): {inc_numbered}",
+                        "usually_extra": f"Excluded Services (may require additional payment): {exc_numbered}",
                     }
                 ],
                 "intentionally_skipped": (
-                    "Did NOT recommend any already-included items (like floor scrubbing, bathroom cleaning, "
-                    "or exterior cabinet wiping) as paid add-ons."
+                    "Did NOT recommend any already-included services as paid add-ons."
                 ),
                 "before_pro_arrives_tip": (
-                    f"Package status: {p['package_status']} ({p['remaining_visits']} visit remaining, expires {p['expiry_date']}). "
+                    f"Package status: {status_line}. "
                     "Empty cabinets beforehand if you choose to add interior cabinet cleaning."
                 ),
                 "context_signals_used": [
                     f"Package: {p['package_name']}",
-                    f"Remaining visits: {p['remaining_visits']} (valid until {p['expiry_date']})",
-                    "Distinguished original inclusions vs paid exclusions",
+                    f"Expiry Date: {exp_lbl}",
+                    f"Remaining visits: {p['remaining_visits']}",
                 ],
             },
             "model_used": f"fallback ({reason})",
@@ -292,31 +340,95 @@ def package_fallback_response(
 
     # Scenarios 1, 2, 3, 5: Checking inclusions, exclusions, remaining visits, or validity
     return {
-        "tool": "recommend_cross_category_next",
+        "tool": "advise_no_booking_needed",
         "args": {
-            "headline": f"Your package '{p['package_name']}' is {p['package_status']} ({p['remaining_visits']} of {p['total_visits']} visit left)",
-            "recommendations": [
-                {
-                    "category": p["service_category"],
-                    "service_name": f"{p['package_name']} — {p['remaining_visits']} Visit Remaining (Valid until {p['expiry_date']})",
-                    "why_now": (
-                        f"Purchased on {p['purchase_date']} with {p['completed_visits']} completed and "
-                        f"{p['remaining_visits']} remaining (status: {p['package_status']} until {p['expiry_date']}). "
-                        "Book only when you are ready; no visit is marked completed unless you record it."
-                    ),
-                    "usually_included": f"Included in original package (already paid): {inc_str}",
-                    "usually_extra": f"Excluded from original package (may require additional payment): {exc_str}",
-                }
-            ],
-            "intentionally_skipped": (
-                "No unnecessary paid add-ons pushed; already-included original package tasks are never pitched as extras."
+            "headline": f"Package '{p['package_name']}' — {p['package_status']} ({p['remaining_visits']} of {p['total_visits']} visit left)",
+            "verdict_type": "SKIP_NOT_NEEDED",
+            "plain_explanation": (
+                f"Status: {status_line}. "
+                f"Included Services: {inc_numbered}. "
+                f"Excluded Services (may require additional payment): {exc_numbered}."
             ),
+            "diy_or_next_step": (
+                f"Book only when you are ready before {exp_lbl}; no visit is marked completed unless you explicitly record it."
+            ),
+            "suggested_chore_to_save": "",
             "context_signals_used": [
                 f"Package: {p['package_name']}",
-                f"Visits: {p['completed_visits']}/{p['total_visits']} completed, {p['remaining_visits']} left",
-                f"Validity: {p['package_status']} (expires {p['expiry_date']})",
+                f"Expiry Date: {exp_lbl}",
+                f"Visits: {p['completed_visits']}/{p['total_visits']} completed, {p['remaining_visits']} remaining",
             ],
         },
         "model_used": f"fallback ({reason})",
         "latency_ms": 0,
     }
+
+
+def enrich_package_ai_response(
+    user_message: str,
+    state: dict[str, Any],
+    result: dict[str, Any],
+    as_of: date | None = None,
+) -> dict[str, Any]:
+    """Post-check guardrail for Package Memory responses (strictly a no-op when user has no packages).
+
+    Ensures:
+    1. When the user explicitly asks about inclusions/exclusions/scope, ALL stored
+       original inclusions and exclusions are preserved verbatim without omission.
+    2. Agent Decision Trace (`context_signals_used`) strips any unsupported 'maid' assumption
+       when daily_maid is 'Not shared yet' and includes the exact stored expiry date.
+    """
+    pkgs = state.get("packages") or []
+    if not pkgs:
+        return result
+
+    msg = user_message.lower()
+    pkg_query = any(
+        k in msg
+        for k in (
+            "package", "pack", "includ", "exclud", "visit", "remaining",
+            "valid", "expir", "cabinet", "interior", "scope",
+        )
+    )
+    if not pkg_query:
+        return result
+
+    ref = as_of or today_ist()
+    p = normalize_package(pkgs[0], as_of=ref)
+    exp_lbl = format_readable_date(p["expiry_date"])
+    args = result.setdefault("args", {})
+
+    # 1. Clean Agent Decision Trace: remove unsupported maid assumptions if not shared, pin exact expiry date
+    signals = [str(s) for s in (args.get("context_signals_used") or [])]
+    if str(state.get("daily_maid", "")).lower().startswith("not shared"):
+        signals = [s for s in signals if "maid" not in s.lower()]
+    if not any(p["expiry_date"] in s for s in signals):
+        signals.append(f"Stored Package Expiry Date: {exp_lbl} (Status: {p['package_status']})")
+    args["context_signals_used"] = signals
+
+    # 2. If user asked about inclusions or exclusions, guarantee complete verbatim items are present
+    asks_scope = any(k in msg for k in ("includ", "exclud", "scope", "what was in", "details"))
+    if asks_scope:
+        inc_lines = "\n".join(f"{i}. {item}" for i, item in enumerate(p["original_inclusions"], start=1))
+        exc_lines = "\n".join(f"{i}. {item}" for i, item in enumerate(p["original_exclusions"], start=1))
+        existing_blob = (str(args.get("plain_explanation", "")) + " " + str(args.get("diy_or_next_step", ""))).lower()
+        missing_any = any(item[:18].lower() not in existing_blob for item in (p["original_inclusions"] + p["original_exclusions"]))
+        if missing_any:
+            scope_block = (
+                f"Included Services ({len(p['original_inclusions'])}):\n{inc_lines}\n\n"
+                f"Excluded Services — May Require Additional Payment ({len(p['original_exclusions'])}):\n{exc_lines}"
+            )
+            if "plain_explanation" in args:
+                args["plain_explanation"] = (str(args["plain_explanation"]).strip() + "\n\n" + scope_block).strip()
+        result["package_scope_card"] = {
+            "package_name": p["package_name"],
+            "package_status": p["package_status"],
+            "expiry_date": exp_lbl,
+            "completed_visits": p["completed_visits"],
+            "total_visits": p["total_visits"],
+            "remaining_visits": p["remaining_visits"],
+            "included_services": list(p["original_inclusions"]),
+            "excluded_services": list(p["original_exclusions"]),
+        }
+
+    return result

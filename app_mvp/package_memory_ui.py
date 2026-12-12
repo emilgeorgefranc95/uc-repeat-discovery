@@ -6,7 +6,7 @@ layout, navigation, and styling remain completely untouched.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import Any, Callable
 
 import streamlit as st
@@ -14,6 +14,7 @@ import streamlit as st
 from package_memory import (
     normalize_package,
     record_visit_completed,
+    today_ist,
 )
 
 
@@ -115,7 +116,7 @@ def render_my_packages_section(
             p_name = st.text_input("Package Name", placeholder="e.g., Full Home Deep Cleaning (2-Visit Pack)")
             p_cat = st.selectbox("Service Category", categories, key="pkg_cat_sel")
             d1, d2 = st.columns(2)
-            today_d = date.today()
+            today_d = today_ist()
             p_buy = d1.date_input("Purchase Date", value=today_d)
             p_exp = d2.date_input("Expiry Date", value=today_d + timedelta(days=365))
             v1, v2 = st.columns(2)
@@ -150,3 +151,26 @@ def render_my_packages_section(
                     )
                     packages.insert(0, new_pkg)
                     st.rerun()
+
+
+def render_package_scope_card(res: dict[str, Any]) -> None:
+    """Render a clean, verbatim Included vs Excluded Services card when attached to an AI package response."""
+    card = res.get("package_scope_card")
+    if not card:
+        return
+    inc_html = "".join(f"<li>{x}</li>" for x in card.get("included_services", []))
+    exc_html = "".join(f"<li>{x}</li>" for x in card.get("excluded_services", []))
+    st.markdown(
+        f"""
+<div class="m-card-teal" style="padding:0.65rem 0.8rem;">
+  <span class="m-pill pill-teal">Included Services ({len(card.get('included_services', []))}) &middot; Original Package</span>
+  <ul style="margin:0.25rem 0 0 1.1rem; padding:0; font-size:0.76rem; color:#0F172A;">{inc_html}</ul>
+</div>
+<div class="m-card-amber" style="padding:0.65rem 0.8rem;">
+  <span class="m-pill pill-amber">Excluded Services ({len(card.get('excluded_services', []))}) &middot; May Require Additional Payment</span>
+  <ul style="margin:0.25rem 0 0 1.1rem; padding:0; font-size:0.76rem; color:#0F172A;">{exc_html}</ul>
+  <p class="m-small" style="margin-top:0.3rem;"><strong>Package Status:</strong> {card['package_status']} &bull; <strong>Expiry Date:</strong> {card['expiry_date']} &bull; <strong>Visits:</strong> {card['completed_visits']}/{card['total_visits']} completed ({card['remaining_visits']} remaining)</p>
+</div>
+""",
+        unsafe_allow_html=True,
+    )
