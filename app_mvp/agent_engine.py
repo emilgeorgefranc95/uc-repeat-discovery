@@ -19,6 +19,8 @@ from typing import Any
 import requests
 from dotenv import load_dotenv
 
+import package_memory as pm
+
 load_dotenv()
 
 # Public-knowledge catalog matching Urban Company's real core categories (InstaHelp excluded per brief)
@@ -269,6 +271,9 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
     },
 }
 
+# Additive test persona for Package Memory (does not modify existing personas)
+DEMO_PERSONAS[pm.SNEHA_PACKAGE_TEST_KEY] = pm.get_sneha_test_persona()
+
 # Native Gemini Function Declarations (5 distinct customer-side tools)
 GEMINI_TOOLS = [
     {
@@ -495,6 +500,7 @@ def format_home_context(state: dict[str, Any]) -> str:
         f"- Update Preference: {state.get('update_pref')} ({state.get('update_custom_note') or 'no extra note'})\n\n"
         f"PAST BOOKINGS:\n" + ("\n".join(bookings_lines) if bookings_lines else "- None logged yet") + "\n\n"
         f"PENDING SMALL CHORES LIST:\n" + (", ".join(chores) if chores else "None")
+        + pm.format_packages_for_ai(state.get("packages"))
     )
 
 
@@ -506,6 +512,11 @@ def _fallback_response(
     followup_qa: list[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Deterministic safety net if API key is missing or rate-limited. Never invents unstated service history."""
+    if not has_image and not followup_qa and state.get("packages"):
+        pkg_fb = pm.package_fallback_response(user_message, state, reason)
+        if pkg_fb is not None:
+            return pkg_fb
+
     msg = user_message.lower()
     ans_only = " ".join(a for _, a in (followup_qa or [])).lower()
     has_maid = "yes" in str(state.get("daily_maid", "")).lower()

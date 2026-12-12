@@ -21,8 +21,12 @@ if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
 import agent_engine  # noqa: E402
+import package_memory  # noqa: E402
+import package_memory_ui  # noqa: E402
 
+importlib.reload(package_memory)
 importlib.reload(agent_engine)
+importlib.reload(package_memory_ui)
 CORE_CATEGORIES = agent_engine.CORE_CATEGORIES
 DEMO_PERSONAS = agent_engine.DEMO_PERSONAS
 build_smart_reentry_nudge = agent_engine.build_smart_reentry_nudge
@@ -1183,6 +1187,9 @@ elif active == "My Home Memory":
                 f"Here is my Pending Small-Chores list: {', '.join(hs['pending_chores'])}. Are these enough to club into a worthwhile Urban Company booking now, or should I still wait?"
             )
             st.rerun()
+
+    st.divider()
+    package_memory_ui.render_my_packages_section(hs, go_to_ai_with_prompt, list(CORE_CATEGORIES.keys()))
 
 
 # =====================================================================
