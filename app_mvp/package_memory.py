@@ -406,6 +406,10 @@ def enrich_package_ai_response(
         signals.append(f"Stored Package Expiry Date: {exp_lbl} (Status: {p['package_status']})")
     args["context_signals_used"] = signals
 
+    # Avoid unsolicited "Save to Pending Chores" prompt on Package Memory skip/restraint responses
+    if result.get("tool") == "advise_no_booking_needed":
+        args["suggested_chore_to_save"] = ""
+
     # 2. If user asked about inclusions or exclusions, guarantee complete verbatim items are present
     asks_scope = any(k in msg for k in ("includ", "exclud", "scope", "what was in", "details"))
     if asks_scope:

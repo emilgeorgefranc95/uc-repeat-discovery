@@ -287,9 +287,10 @@ GEMINI_TOOLS = [
                 "description": (
                     "INTELLIGENT CLARIFICATION & DISCOVERY TOOL. Choose this tool on the FIRST turn when: "
                     "(A) The user has ONE small non-urgent chore (e.g., a loose/slowly dripping kitchen tap, one loose switch, "
-                    "one squeaky hinge, or 1 saved pending chore) and you should ask 3 to 4 lightweight, same-trade discovery "
+                    "one squeaky hinge, or 1 saved pending chore) and you should ask 3 to 4 lightweight, STRICTLY SAME-TRADE discovery "
                     "questions to uncover other genuine compatible household needs that the SAME professional could handle in one visit "
-                    "(always include clear 'No / None right now' options and never pressure or invent problems); OR "
+                    "(e.g., for a plumbing tap, ask ONLY plumbing questions — taps, flush valves, sink drains, pipes — NEVER ask about "
+                    "electrical switches or carpentry; always include clear 'No / None right now' options and never pressure or invent problems); OR "
                     "(B) The user asks whether a service makes sense (e.g., AC/RO/appliance check, cleaning, or home upkeep) "
                     "AND critical decision facts are missing from their profile (e.g., blank profile, missing last service date, "
                     "or missing symptoms). Ask 2 to 4 short, practical questions with crisp quick-tap choices. "
@@ -473,7 +474,7 @@ STRICT RULES (NEVER VIOLATE):
    - If the user has ONE clear standalone need (like an RO red light on a blank profile with no other owned appliances listed, OR a single chore after discovery confirmed no additional tasks), recommend ONLY that 1 focused service using `recommend_cross_category_next` instead of forcing irrelevant extras!
 7. DISCOVERY-LED SMART CLUBBING & URGENT FAST-TRACK:
    - URGENT ISSUES: Never delay urgent or safety/disruption needs (e.g., burst or heavily leaking pipe, sparking/burning switch, electrical hazard, overflowing/blocked drain, broken main door lock, completely stopped AC/RO/geyser) for clubbing or extra discovery. Immediately call `recommend_cross_category_next` for the focused urgent service!
-   - SINGLE NON-URGENT SMALL CHORE (Turn 1): When the user has ONE small non-urgent chore (e.g., loose/slowly dripping kitchen tap, one loose switch, one loose hinge) and no FOLLOW-UP ANSWERS exist yet, do NOT immediately tell them to wait until more problems arise! Call `ask_clarifying_followup` with 3 to 4 relevant, lightweight discovery questions exploring compatible tasks that the SAME professional could handle (plus a quick urgency check). Always give clear "No / None right now" choices; never invent problems or pressure the user.
+   - SINGLE NON-URGENT SMALL CHORE (Turn 1): When the user has ONE small non-urgent chore (e.g., loose/slowly dripping kitchen tap, one loose switch, one loose hinge) and no FOLLOW-UP ANSWERS exist yet, do NOT immediately tell them to wait until more problems arise! Call `ask_clarifying_followup` with 3 to 4 relevant, lightweight discovery questions exploring compatible tasks that the SAME professional could handle (plus a quick urgency check). Keep EVERY discovery question strictly inside the SAME specialist trade: for plumbing (tap/pipe/flush/drain), ask ONLY plumbing questions — NEVER ask about electrical switches/sockets or carpentry; for electrical, ask ONLY electrical questions; for carpentry, ask ONLY carpentry questions. Always give clear "No / None right now" choices; never invent problems or pressure the user.
    - AFTER DISCOVERY ANSWERS (Turn 2): If compatible additional tasks were confirmed, call `plan_smart_clubbing` to combine them into one same-professional visit. If NO additional tasks were found, do NOT block the original legitimate service need: call `recommend_cross_category_next` for ONLY the original service (with honest scope and zero pressure to add unnecessary extras).
    - MISSING PROFILE / APPLIANCE FACTS (Turn 1): If key facts (like last service date, symptoms, or home setup on a blank profile) are missing and no FOLLOW-UP ANSWERS exist yet, call `ask_clarifying_followup` (2 to 3 short questions). Once FOLLOW-UP ANSWERS exist, NEVER call `ask_clarifying_followup` again.
 8. HONEST RESTRAINT FIRST: If the appliance was serviced recently and works fine, or the user recently booked that category (<60 days) with no new issue, or explicitly prefers not to book right now, call `advise_no_booking_needed`. Never block a legitimate unmet repair need just because it is a single chore.
@@ -1162,8 +1163,12 @@ def get_contextual_service_tip(category: str, state: dict[str, Any]) -> dict[str
         }
 
     if category == "Cleaning & Pest Control":
+        maid_raw = str(state.get("daily_maid", "")).strip().lower()
+        maid_unknown = (not maid_raw) or maid_raw.startswith("not shared")
         if not state.get("profile_completed"):
             maid_note = "Tell us your home size and whether you have a daily maid so we only suggest deep-clean tasks you actually need."
+        elif maid_unknown:
+            maid_note = "Focus on machine-level deep tasks (Bathroom & Kitchen, Sofa, or Full Home) tailored to your home setup."
         elif has_maid:
             maid_note = "Since you have a daily maid, skip basic sweeping/mopping and focus only on machine-level deep tasks (Bathroom & Kitchen, Sofa, or Full Home)."
         else:

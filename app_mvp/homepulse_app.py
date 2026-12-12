@@ -177,9 +177,23 @@ section.main > div.block-container {
     margin: 2.2rem auto 2.5rem auto !important;
     padding: 0.85rem 0.9rem 1.4rem 0.9rem !important;
     background: #FFFFFF !important;
+    color: #111827 !important;
     border-radius: 38px !important;
     border: 10px solid #111827 !important;
     box-shadow: 0 28px 65px rgba(15, 23, 42, 0.24) !important;
+}
+[data-testid="stMainBlockContainer"] p,
+[data-testid="stMainBlockContainer"] label,
+[data-testid="stMainBlockContainer"] li,
+[data-testid="stMainBlockContainer"] [data-testid="stCaptionContainer"],
+[data-testid="stMainBlockContainer"] [data-testid="stExpander"] summary {
+    color: #111827;
+}
+[data-testid="stMainBlockContainer"] .uc-hero,
+[data-testid="stMainBlockContainer"] .uc-hero *,
+[data-testid="stMainBlockContainer"] div.stButton > button[kind="primary"],
+[data-testid="stMainBlockContainer"] div.stButton > button[kind="primary"] * {
+    color: #FFFFFF;
 }
 [data-testid="stHeader"] {
     background: transparent !important;
@@ -502,6 +516,7 @@ def render_agent_result(res: dict[str, Any], api_key: str = "") -> None:
                         followup_qa=qa_pairs,
                     )
                 record_telemetry(final_res)
+                final_res["ui_mode"] = "ask"
                 st.session_state["last_result"] = final_res
                 st.rerun()
 
@@ -1092,6 +1107,7 @@ elif active == "HomePulse AI":
                 with st.spinner("Checking your Home Profile & preparing honest guidance..."):
                     res = run_homepulse_agent(user_q.strip(), hs, api_key)
                 record_telemetry(res)
+                res["ui_mode"] = "ask"
                 st.session_state["last_result"] = res
                 st.rerun()
 
@@ -1120,12 +1136,14 @@ elif active == "HomePulse AI":
                 with st.spinner("Inspecting photo with Gemini Vision..."):
                     res = run_homepulse_agent(q_text, hs, api_key, image_bytes=img_bytes, image_mime=mime)
                 record_telemetry(res)
+                res["ui_mode"] = "photo"
                 st.session_state["last_result"] = res
                 st.rerun()
 
-    if st.session_state.get("last_result"):
+    last_res = st.session_state.get("last_result")
+    if last_res and last_res.get("ui_mode", "ask") == cur_mode:
         st.divider()
-        render_agent_result(st.session_state["last_result"], api_key=api_key)
+        render_agent_result(last_res, api_key=api_key)
 
 
 # ---------------------------------------------------------------------
