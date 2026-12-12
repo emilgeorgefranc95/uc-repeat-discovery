@@ -132,15 +132,16 @@ def open_home_setup_dialog() -> None:
                 st.warning("Please select your Household Type, Home Size, and Maid status so HomePulse AI doesn't guess.")
             else:
                 hs_cur["profile_completed"] = True
-                hs_cur["city"] = vals["city"] or "Bengaluru"
+                hs_cur["profile_source"] = "user_edited_demo" if hs_cur.get("profile_source") in ("demo", "user_edited_demo") else "user"
+                hs_cur["city"] = vals["city"] or "Not shared yet"
                 hs_cur["household_type"] = vals["household_type"]
                 hs_cur["home_type"] = vals["home_type"]
                 hs_cur["daily_maid"] = vals["daily_maid"]
                 hs_cur["home_custom_note"] = vals["home_custom_note"]
                 hs_cur["appliances"] = vals["appliances"]
                 hs_cur["appliance_custom_note"] = vals["appliance_custom_note"]
-                hs_cur["update_pref"] = vals["update_pref"] or REMINDER_PREF_OPTS[0]
-                hs_cur["season"] = vals["season"] or "Regular Week"
+                hs_cur["update_pref"] = vals["update_pref"] or "Not shared yet"
+                hs_cur["season"] = vals["season"] or "Not shared yet"
                 hs_cur["update_custom_note"] = vals["update_custom_note"]
                 st.rerun()
         elif skip_btn:
@@ -453,13 +454,13 @@ def render_agent_result(res: dict[str, Any], api_key: str = "") -> None:
             f"""
 <div class="m-card-violet">
   <span class="m-pill pill-violet">Smart Clarification &middot; Avoiding Blind Guesses</span>
-  <div class="m-h3">{args.get('headline', '2 quick checks before I recommend anything')}</div>
+  <div class="m-h3">{args.get('headline', 'A few quick checks before I recommend anything')}</div>
   <p class="m-body" style="margin:0;">{args.get('why_asking', 'Sharing these quick details lets me tell you honestly whether to book, club, or skip.')}</p>
 </div>
 """,
             unsafe_allow_html=True,
         )
-        qs = (args.get("questions") or [])[:3]
+        qs = (args.get("questions") or [])[:4]
         run_id = st.session_state["telemetry"]["total_runs"]
         with st.form(f"clarify_form_{run_id}"):
             collected: list[tuple[str, str, str]] = []
@@ -673,7 +674,14 @@ with st.sidebar:
     hs = st.session_state["home_state"]
     st.divider()
     st.markdown("**Active Home Context**")
-    st.caption("✅ Profile Active" if hs.get("profile_completed") else "⚪ Not Completed Yet")
+    src_code = hs.get("profile_source", "demo" if hs.get("profile_completed") else "blank")
+    src_badge_map = {
+        "blank": "⚪ Blank Profile (New User · Temporary Session)",
+        "user": "✅ User-Provided Profile (Current Session)",
+        "user_edited_demo": "✏️ Demo Preset (Edited by User)",
+        "demo": "🎭 Demo Preset (Simulated Sample Data)",
+    }
+    st.caption(src_badge_map.get(src_code, "✅ Profile Active" if hs.get("profile_completed") else "⚪ Blank Profile (New User)"))
     st.markdown(
         f"- **Household:** {hs.get('household_type', 'Not shared yet')}\n"
         f"- **Home:** {hs['home_type']} ({hs['city']})\n"
@@ -720,14 +728,20 @@ st.markdown('<div class="uc-phone-notch"></div>', unsafe_allow_html=True)
 # ---------------------------------------------------------------------
 if active == "UC Home":
     # Purple UC Mobile Header with quiet HomePulse AI entry card (replaces noisy InstaHelp promo!)
+    hdr_city = hs["city"] if (hs.get("city") and hs["city"] != "Not shared yet") else "Location not set"
+    if not hs.get("profile_completed"):
+        hdr_sub = "Blank Profile &bull; New User (Zero Assumptions)"
+    else:
+        season_disp = hs["season"] if (hs.get("season") and hs["season"] != "Not shared yet") else "General Upkeep"
+        hdr_sub = f"{hs['home_type']} &bull; {season_disp}"
     st.markdown(
         f"""
 <div class="uc-hero">
   <div class="uc-status-row"><span>9:41</span><span>5G &nbsp; 🔋 88%</span></div>
   <div class="uc-loc-row">
     <div>
-      <div class="uc-loc-title">Home &middot; {hs['city']} &#9662;</div>
-      <div class="uc-loc-sub">{hs['home_type']} &bull; {hs['season']}</div>
+      <div class="uc-loc-title">Home &middot; {hdr_city} &#9662;</div>
+      <div class="uc-loc-sub">{hdr_sub}</div>
     </div>
     <div class="uc-avatar">👤</div>
   </div>
@@ -970,15 +984,16 @@ elif active == "Post-Booking Check-In":
                     st.warning("Please select your Household Type, Home Size, and Maid status first.")
                 else:
                     hs["profile_completed"] = True
-                    hs["city"] = vals["city"] or "Bengaluru"
+                    hs["profile_source"] = "user_edited_demo" if hs.get("profile_source") in ("demo", "user_edited_demo") else "user"
+                    hs["city"] = vals["city"] or "Not shared yet"
                     hs["household_type"] = vals["household_type"]
                     hs["home_type"] = vals["home_type"]
                     hs["daily_maid"] = vals["daily_maid"]
                     hs["home_custom_note"] = vals["home_custom_note"]
                     hs["appliances"] = vals["appliances"]
                     hs["appliance_custom_note"] = vals["appliance_custom_note"]
-                    hs["update_pref"] = vals["update_pref"] or REMINDER_PREF_OPTS[0]
-                    hs["season"] = vals["season"] or "Regular Week"
+                    hs["update_pref"] = vals["update_pref"] or "Not shared yet"
+                    hs["season"] = vals["season"] or "Not shared yet"
                     hs["update_custom_note"] = vals["update_custom_note"]
                     if not hs["past_bookings"]:
                         hs["past_bookings"].append(
@@ -1023,11 +1038,13 @@ elif active == "HomePulse AI":
     # Transparent Home Context strip so users ALWAYS see & edit what the AI knows!
     ctx_l, ctx_r = st.columns([3.1, 1.4])
     with ctx_l:
+        src_code = hs.get("profile_source", "demo" if hs.get("profile_completed") else "blank")
         if hs.get("profile_completed"):
             apps_short = ", ".join(hs["appliances"][:4]) + ("..." if len(hs["appliances"]) > 4 else "")
-            st.caption(f"🏠 **AI knows:** {hs.get('household_type', '')} · {hs['home_type']} · Maid: {hs['daily_maid'].split('(')[0].strip()} · Appliances: {apps_short or 'None'}")
+            src_prefix = "🎭 **Demo Preset:**" if src_code == "demo" else ("✏️ **Edited Demo:**" if src_code == "user_edited_demo" else "🏠 **Your Profile:**")
+            st.caption(f"{src_prefix} {hs.get('household_type', '')} · {hs['home_type']} · Maid: {hs['daily_maid'].split('(')[0].strip()} · Appliances: {apps_short or 'None'}")
         else:
-            st.caption("⚪ **Blank Home Profile:** AI has zero hidden assumptions about your house. Set up your home or ask — AI will ask 2 quick questions first.")
+            st.caption("⚪ **Blank Profile (New User):** AI has zero pre-existing household data or assumptions. Set up your home or ask directly: AI will ask quick clarifying questions first.")
     with ctx_r:
         btn_lbl = "✏️ Edit Home" if hs.get("profile_completed") else "✨ Set Up Home"
         if st.button(btn_lbl, use_container_width=True, key="edit_home_inline"):
@@ -1072,7 +1089,7 @@ elif active == "HomePulse AI":
                 st.warning("Type a short question or tap a scenario above.")
             else:
                 st.session_state["active_query"] = user_q.strip()
-                with st.spinner("Checking your Home Profile & deciding if I need 2 quick details..."):
+                with st.spinner("Checking your Home Profile & preparing honest guidance..."):
                     res = run_homepulse_agent(user_q.strip(), hs, api_key)
                 record_telemetry(res)
                 st.session_state["last_result"] = res
@@ -1167,7 +1184,7 @@ elif active == "My Home Memory":
                     st.rerun()
 
     st.markdown('<div class="uc-sec-hdr"><span class="uc-sec-title">Pending small-chores list</span></div>', unsafe_allow_html=True)
-    st.caption("Save tiny fixes here until 2–3 tasks add up for one worthwhile visit.")
+    st.caption("Log small home chores here. Ask HomePulse AI anytime to discover compatible same-pro tasks or decide whether to book now.")
     if not hs["pending_chores"]:
         st.info("No pending chores saved.")
     else:
@@ -1187,7 +1204,7 @@ elif active == "My Home Memory":
     if hs["pending_chores"]:
         if st.button("✨ Ask HomePulse: Ready to Club Now?", type="primary", use_container_width=True):
             go_to_ai_with_prompt(
-                f"Here is my Pending Small-Chores list: {', '.join(hs['pending_chores'])}. Are these enough to club into a worthwhile Urban Company booking now, or should I still wait?"
+                f"Here is my Pending Small-Chores list: {', '.join(hs['pending_chores'])}. Help me check if there are compatible same-professional tasks to club into one visit, or if I should go ahead and book this directly."
             )
             st.rerun()
 

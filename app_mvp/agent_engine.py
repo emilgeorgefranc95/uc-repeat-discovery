@@ -164,22 +164,24 @@ CORE_CATEGORIES: dict[str, dict[str, Any]] = {
 DEMO_PERSONAS: dict[str, dict[str, Any]] = {
     "Start Fresh (Blank Home — Recommended)": {
         "label": "Start Fresh (Enter Your Own Real Home)",
+        "profile_source": "blank",
         "profile_completed": False,
         "household_type": "Not shared yet",
         "home_type": "Not shared yet",
-        "city": "Bengaluru",
+        "city": "Not shared yet",
         "season": "Not shared yet",
         "daily_maid": "Not shared yet",
         "home_custom_note": "",
         "appliances": [],
         "appliance_custom_note": "",
-        "update_pref": "Home-matched upkeep alerts (RO / AC / seasonal, zero coupon spam)",
+        "update_pref": "Not shared yet",
         "update_custom_note": "",
         "past_bookings": [],
         "pending_chores": [],
     },
     "Demo A: Lapsed Cleaning (2BHK · 110d ago)": {
         "label": "Demo A: Lapsed · Home Cleaning 110d ago",
+        "profile_source": "demo",
         "profile_completed": True,
         "household_type": "Family with elderly parents",
         "home_type": "2-3BHK Apartment",
@@ -205,6 +207,7 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
     },
     "Demo B: Returning Family (3BHK · 8+ Bookings)": {
         "label": "Demo B: Returning · 8+ Bookings · Scope & Small Jobs",
+        "profile_source": "demo",
         "profile_completed": True,
         "household_type": "Family with kids",
         "home_type": "2-3BHK Apartment",
@@ -238,6 +241,7 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
     },
     "Demo C: Anti-Spam Couple (2BHK · Muted Promos)": {
         "label": "Demo C: Returned · Muted Coupon Spam",
+        "profile_source": "demo",
         "profile_completed": True,
         "household_type": "Working couple",
         "home_type": "2-3BHK Apartment",
@@ -272,7 +276,7 @@ DEMO_PERSONAS: dict[str, dict[str, Any]] = {
 }
 
 # Additive test persona for Package Memory (does not modify existing personas)
-DEMO_PERSONAS[pm.SNEHA_PACKAGE_TEST_KEY] = pm.get_sneha_test_persona()
+DEMO_PERSONAS[pm.SNEHA_PACKAGE_TEST_KEY] = {**pm.get_sneha_test_persona(), "profile_source": "demo"}
 
 # Native Gemini Function Declarations (5 distinct customer-side tools)
 GEMINI_TOOLS = [
@@ -281,30 +285,33 @@ GEMINI_TOOLS = [
             {
                 "name": "ask_clarifying_followup",
                 "description": (
-                    "INTELLIGENT CLARIFICATION TOOL. Choose this tool on the FIRST turn when the user asks "
-                    "whether a service makes sense (e.g., AC/RO/appliance check, repair, or home upkeep) OR "
-                    "mentions owning an appliance (e.g., '3-year-old water purifier'), AND critical decision facts "
-                    "are missing from their profile (such as when it was last serviced, current symptoms/issues, "
-                    "or whether guests/events are coming up). Ask ONLY 2 short, practical questions with 3-4 quick-tap "
-                    "answer options each so the user can reply in 5 seconds instead of you guessing blindly. "
-                    "NEVER call this tool if the user ALREADY answered your follow-up questions in this thread."
+                    "INTELLIGENT CLARIFICATION & DISCOVERY TOOL. Choose this tool on the FIRST turn when: "
+                    "(A) The user has ONE small non-urgent chore (e.g., a loose/slowly dripping kitchen tap, one loose switch, "
+                    "one squeaky hinge, or 1 saved pending chore) and you should ask 3 to 4 lightweight, same-trade discovery "
+                    "questions to uncover other genuine compatible household needs that the SAME professional could handle in one visit "
+                    "(always include clear 'No / None right now' options and never pressure or invent problems); OR "
+                    "(B) The user asks whether a service makes sense (e.g., AC/RO/appliance check, cleaning, or home upkeep) "
+                    "AND critical decision facts are missing from their profile (e.g., blank profile, missing last service date, "
+                    "or missing symptoms). Ask 2 to 4 short, practical questions with crisp quick-tap choices. "
+                    "NEVER call this tool for URGENT issues (e.g., active heavy leak, burst pipe, sparking switch, broken main lock), "
+                    "and NEVER call this tool if the user ALREADY provided follow-up answers in this thread."
                 ),
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {
-                        "headline": {"type": "STRING", "description": "Short friendly 1-line intro like '2 quick checks so I do not guess blindly'"},
-                        "why_asking": {"type": "STRING", "description": "1 short sentence explaining why these 2 details decide whether to book or skip."},
+                        "headline": {"type": "STRING", "description": "Short friendly 1-line intro like 'A few quick checks to see what fits one visit' or '2 quick checks so I do not guess blindly'"},
+                        "why_asking": {"type": "STRING", "description": "1 short sentence explaining why these quick questions help plan one efficient visit or avoid blind guesses."},
                         "questions": {
                             "type": "ARRAY",
                             "items": {
                                 "type": "OBJECT",
                                 "properties": {
-                                    "question": {"type": "STRING", "description": "Short plain-English question (e.g., 'When was your RO purifier last serviced?')"},
-                                    "options": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "3 to 4 crisp tap-able choices (UI automatically adds an Other/Custom input)."},
+                                    "question": {"type": "STRING", "description": "Short plain-English question"},
+                                    "options": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "2 to 4 crisp tap-able choices including a clear 'No / None' option where relevant (UI automatically adds an Other/Custom input)."},
                                 },
                                 "required": ["question", "options"],
                             },
-                            "description": "Exactly 2 short high-value questions (never more than 3).",
+                            "description": "2 to 4 short high-value questions (3 to 4 lightweight same-trade discovery questions for a single non-urgent small chore; 2 to 3 when missing appliance/profile facts).",
                         },
                         "context_signals_used": {"type": "ARRAY", "items": {"type": "STRING"}},
                     },
@@ -314,12 +321,13 @@ GEMINI_TOOLS = [
             {
                 "name": "advise_no_booking_needed",
                 "description": (
-                    "HONESTY / NON-NUDGE GUARDRAIL TOOL. Choose this tool whenever the customer does NOT "
-                    "need to book a Urban Company service right now: e.g., (a) they already serviced that "
-                    "category recently (<60 days), (b) their daily maid covers routine cleaning, "
-                    "(c) the issue is a quick safe 2-minute DIY check first, OR (d) it is a single tiny "
-                    "low-cost chore (like 1 dripping tap or 1 loose switch) that isn't worth a standalone "
-                    "booking fee and should be saved to their Pending Home Chores list until 2–3 tasks accumulate."
+                    "HONESTY / NON-NUDGE GUARDRAIL TOOL. Choose this tool whenever the customer genuinely does NOT "
+                    "need to book a Urban Company service right now: e.g., (a) they already serviced that category recently (<60 days) "
+                    "and it works fine, (b) their confirmed daily maid already covers routine cleaning (ONLY if daily maid is explicitly "
+                    "confirmed in HOME PROFILE), (c) the user explicitly chooses not to book right now or is checking an expired/completed "
+                    "package, OR (d) the issue is purely a safe 2-minute DIY check with no real repair needed. "
+                    "DO NOT use this tool to immediately tell a user with a legitimate single chore (e.g., loose kitchen tap) to wait "
+                    "until more problems arise, and DO NOT block a legitimate original service need if discovery finds no extra chores."
                 ),
                 "parameters": {
                     "type": "OBJECT",
@@ -455,16 +463,20 @@ STRICT RULES (NEVER VIOLATE):
 2. NEVER mention or suggest discounts, coupons, promo codes, memberships, subscriptions, cashback, or price cuts.
 3. NEVER mention or suggest InstaHelp (excluded from scope).
 4. NEVER claim to book a service, call a technician, or access the user's real Urban Company account.
-5. NEVER INVENT UNSTATED HOME FACTS: Check HOME PROFILE carefully. If Daily Maid is "Not shared yet", NEVER mention a daily maid! If Pending Chores is "None", NEVER invent dusty fans or sofa stains! ONLY cite facts explicitly present in HOME PROFILE, PAST BOOKINGS, USER REQUEST, or FOLLOW-UP ANSWERS.
+5. NEVER INVENT UNSTATED HOME FACTS (STRICT BLANK-PROFILE INTEGRITY): Check HOME PROFILE carefully. If Profile Source is "Blank (New User)" or any field says "Not shared yet" / "None specified" / "None logged yet", NEVER assume appliances, city, family details, daily maid availability, previous servicing dates, or maintenance history! ONLY cite facts explicitly present in HOME PROFILE, PAST BOOKINGS, USER REQUEST, or FOLLOW-UP ANSWERS.
 6. STRICT REAL-WORLD CLUBBING RATIONALE:
    - NEVER club unrelated trades into "one technician visit" (for example, an RO water purifier technician CANNOT do sofa shampooing or fan dusting!).
    - Valid clubbing follows 3 clear real-world rationales (and you must state WHICH rationale applies):
-     (A) Same-Trade 1-Visit Club: Same specialist handles 2+ tasks in one visit (Cleaning crew: deep clean + sofa + fans; Handyman: tap + switch + hinge; Appliance tech: RO + geyser/AC/washing machine).
+     (A) Same-Trade 1-Visit Club: Same specialist handles 2+ tasks in one visit (Cleaning crew: deep clean + sofa + fans; Plumber: kitchen tap + bathroom mixer + sink drain/flush; Electrician: loose switch + socket + fan/light; Carpenter: door hinge + drawer channel + lock; Appliance tech: RO + geyser/AC/washing machine).
      (B) Same-Room / Water-Zone Pair (Separate Specialists, Same Weekend): e.g., RO Purifier sits in the kitchen water line, so if the user ALSO owns a kitchen chimney or has an under-sink leak/pest issue, pairing kitchen-zone upkeep on the same blocked weekend morning makes sense (clearly note separate specialist).
      (C) Causal Sequence: Kitchen Clean BEFORE Pest Control gel; Plumbing seal check BEFORE Wall Painting touch-up.
-   - If the user has ONE clear standalone need (like an RO red light on a blank profile with no other owned appliances listed), recommend ONLY that 1 focused service using `recommend_cross_category_next` instead of forcing irrelevant extras!
-7. BE INTELLIGENT — ASK BEFORE GUESSING: If key facts like "when was it last serviced?" or "any symptoms?" are missing and no FOLLOW-UP ANSWERS exist yet, call `ask_clarifying_followup` (max 2 short questions with quick-tap choices). Once FOLLOW-UP ANSWERS exist, NEVER call `ask_clarifying_followup` again — give a final decisive verdict!
-8. HONEST RESTRAINT FIRST: If the appliance was serviced recently and works fine, or the user recently booked that category (<60 days), or it's a single tiny low-ticket fix better saved for later, call `advise_no_booking_needed`.
+   - If the user has ONE clear standalone need (like an RO red light on a blank profile with no other owned appliances listed, OR a single chore after discovery confirmed no additional tasks), recommend ONLY that 1 focused service using `recommend_cross_category_next` instead of forcing irrelevant extras!
+7. DISCOVERY-LED SMART CLUBBING & URGENT FAST-TRACK:
+   - URGENT ISSUES: Never delay urgent or safety/disruption needs (e.g., burst or heavily leaking pipe, sparking/burning switch, electrical hazard, overflowing/blocked drain, broken main door lock, completely stopped AC/RO/geyser) for clubbing or extra discovery. Immediately call `recommend_cross_category_next` for the focused urgent service!
+   - SINGLE NON-URGENT SMALL CHORE (Turn 1): When the user has ONE small non-urgent chore (e.g., loose/slowly dripping kitchen tap, one loose switch, one loose hinge) and no FOLLOW-UP ANSWERS exist yet, do NOT immediately tell them to wait until more problems arise! Call `ask_clarifying_followup` with 3 to 4 relevant, lightweight discovery questions exploring compatible tasks that the SAME professional could handle (plus a quick urgency check). Always give clear "No / None right now" choices; never invent problems or pressure the user.
+   - AFTER DISCOVERY ANSWERS (Turn 2): If compatible additional tasks were confirmed, call `plan_smart_clubbing` to combine them into one same-professional visit. If NO additional tasks were found, do NOT block the original legitimate service need: call `recommend_cross_category_next` for ONLY the original service (with honest scope and zero pressure to add unnecessary extras).
+   - MISSING PROFILE / APPLIANCE FACTS (Turn 1): If key facts (like last service date, symptoms, or home setup on a blank profile) are missing and no FOLLOW-UP ANSWERS exist yet, call `ask_clarifying_followup` (2 to 3 short questions). Once FOLLOW-UP ANSWERS exist, NEVER call `ask_clarifying_followup` again.
+8. HONEST RESTRAINT FIRST: If the appliance was serviced recently and works fine, or the user recently booked that category (<60 days) with no new issue, or explicitly prefers not to book right now, call `advise_no_booking_needed`. Never block a legitimate unmet repair need just because it is a single chore.
 9. Use crisp, warm, everyday Indian English — zero corporate jargon, no em-dashes, short scannable sentences.
 10. If an image is attached, ALWAYS inspect what is genuinely visible and call `identify_issue_from_photo`.
 """
@@ -490,18 +502,128 @@ def format_home_context(state: dict[str, Any]) -> str:
             f"Pro note: {b.get('pro_note', 'n/a')}"
         )
     chores = state.get("pending_chores", [])
+    src = state.get("profile_source", "demo" if state.get("profile_completed") else "blank")
+    src_map = {
+        "blank": "Blank / New User (NO pre-existing profile, appliances, maid, city, or booking history — DO NOT assume anything!)",
+        "user": "User-Provided Profile (entered by user in this session)",
+        "user_edited_demo": "Demo Preset customized by user in this session",
+        "demo": "Simulated Demo Preset (sample household data)",
+    }
+    src_label = src_map.get(src, "User-Provided Profile" if state.get("profile_completed") else src_map["blank"])
     return (
         f"HOME PROFILE:\n"
-        f"- Household Type: {state.get('household_type', 'Not shared yet')} | Home Size: {state.get('home_type')} | City: {state.get('city')} | Season/Context: {state.get('season')}\n"
-        f"- Daily Maid: {state.get('daily_maid')}\n"
+        f"- Profile Source: {src_label}\n"
+        f"- Household Type: {state.get('household_type', 'Not shared yet')} | Home Size: {state.get('home_type', 'Not shared yet')} | City: {state.get('city', 'Not shared yet')} | Season/Context: {state.get('season', 'Not shared yet')}\n"
+        f"- Daily Maid: {state.get('daily_maid', 'Not shared yet')}\n"
         f"- Custom Home Note: {state.get('home_custom_note') or 'None'}\n"
         f"- Key Appliances & Surfaces: {', '.join(state.get('appliances', [])) or 'None specified'}\n"
         f"- Custom Appliance/Surface Note: {state.get('appliance_custom_note') or 'None'}\n"
-        f"- Update Preference: {state.get('update_pref')} ({state.get('update_custom_note') or 'no extra note'})\n\n"
+        f"- Update Preference: {state.get('update_pref', 'Not shared yet')} ({state.get('update_custom_note') or 'no extra note'})\n\n"
         f"PAST BOOKINGS:\n" + ("\n".join(bookings_lines) if bookings_lines else "- None logged yet") + "\n\n"
         f"PENDING SMALL CHORES LIST:\n" + (", ".join(chores) if chores else "None")
         + pm.format_packages_for_ai(state.get("packages"))
     )
+
+
+def _detect_chore_trade(text: str) -> str:
+    t = text.lower()
+    if any(w in t for w in ("tap", "pipe", "leak", "flush", "basin", "sink", "plumb", "shower", "jet spray", "drain", "faucet", "valve")):
+        return "plumbing"
+    if any(w in t for w in ("switch", "socket", "wire", "wiring", "mcb", "spark", "bulb", "tube light", "regulator", "electr", "fan noise", "ceiling fan")):
+        return "electrical"
+    if any(w in t for w in ("hinge", "door", "drawer", "lock", "latch", "cabinet", "shelf", "curtain rod", "carpent", "handle")):
+        return "carpentry"
+    return "general"
+
+
+def _is_urgent_issue(text: str) -> bool:
+    t = text.lower()
+    if any(neg in t for neg in ("not urgent", "no urgency", "slow drip", "slowly", "dripping slowly", "minor drip")):
+        # Only treat as urgent if an explicit emergency keyword is ALSO present
+        hard_emerg = ("burst", "flooding", "gushing", "sparking", "burning smell", "electric shock", "short circuit", "overflowing", "sewage", "broken main door lock")
+        return any(w in t for w in hard_emerg)
+    urgent_kw = (
+        "urgent", "emergency", "immediately", "asap", "right away",
+        "burst", "flooding", "heavy leak", "leaking fast", "gushing", "water everywhere",
+        "sparking", "burning smell", "electric shock", "short circuit", "tripping continuously",
+        "overflowing", "completely blocked", "clogged drain", "broken main door lock",
+        "no water", "completely dead", "not cooling at all",
+    )
+    return any(w in t for w in urgent_kw)
+
+
+def _build_chore_discovery_questions(trade: str) -> list[dict[str, Any]]:
+    if trade == "plumbing":
+        return [
+            {
+                "question": "Is the leak heavy or urgent right now, or just a slow drip?",
+                "options": ["Just a slow drip / loose tap (not urgent)", "Yes, leaking fast or urgent right now"],
+            },
+            {
+                "question": "Are any other taps, shower mixers, or toilet flush valves dripping or stiff?",
+                "options": ["No, all other taps and flushes are fine", "Yes, another tap, shower mixer, or flush needs fixing"],
+            },
+            {
+                "question": "Any slow-draining sink, under-sink pipe drip, or health faucet / jet spray issue?",
+                "options": ["No other sink or pipe issues", "Yes, slow drain, under-sink drip, or jet spray issue"],
+            },
+            {
+                "question": "Any minor tap aerator descaling or basin silicon seal touch-up worth checking?",
+                "options": ["No, only the original kitchen/bathroom tap", "Yes, add minor aerator or basin seal check"],
+            },
+        ]
+    if trade == "electrical":
+        return [
+            {
+                "question": "Is there any sparking, burning smell, or safety risk right now?",
+                "options": ["No sparking or safety hazard (not urgent)", "Yes, sparking, overheating, or urgent issue"],
+            },
+            {
+                "question": "Are any other wall switches, power sockets, or fan regulators loose or faulty?",
+                "options": ["No, other switches and sockets are fine", "Yes, another switch, socket, or regulator needs fixing"],
+            },
+            {
+                "question": "Any flickering lights, non-working holders, or noisy exhaust/ceiling fans?",
+                "options": ["No lighting or fan issues", "Yes, flickering light or fan issue"],
+            },
+            {
+                "question": "Any minor doorbell, extension point, or appliance socket check needed?",
+                "options": ["No, just the original electrical fix", "Yes, add minor socket or doorbell check"],
+            },
+        ]
+    if trade == "carpentry":
+        return [
+            {
+                "question": "Is this a security or urgent issue (such as a main door lock that won't close)?",
+                "options": ["No, minor fitting issue (not urgent)", "Yes, urgent door or lock issue right now"],
+            },
+            {
+                "question": "Are any other cupboard hinges, wardrobe doors, or handles loose or misaligned?",
+                "options": ["No, other doors and hinges are fine", "Yes, another hinge, wardrobe door, or handle is loose"],
+            },
+            {
+                "question": "Any stuck drawer channels, rattling sliding tracks, or window latches?",
+                "options": ["No drawer or track issues", "Yes, stuck drawer channel or sliding track"],
+            },
+            {
+                "question": "Any minor curtain rod, shelf, or bathroom accessory tightening needed?",
+                "options": ["No, only the original carpentry fix", "Yes, add curtain rod or fixture tightening"],
+            },
+        ]
+    return [
+        {
+            "question": "Is this issue urgent or causing immediate disruption right now?",
+            "options": ["No, not urgent right now", "Yes, urgent and needs fixing soon"],
+        },
+        {
+            "question": "Are there any other small plumbing fixes (taps, flush, drain) in the house?",
+            "options": ["No other plumbing issues", "Yes, another tap, flush, or drain fix"],
+        },
+        {
+            "question": "Are there any minor electrical or carpentry fixes (loose switch, hinge, handle)?",
+            "options": ["No other minor fixes needed", "Yes, another loose switch, hinge, or fitting"],
+        },
+    ]
 
 
 def _fallback_response(
@@ -519,13 +641,141 @@ def _fallback_response(
 
     msg = user_message.lower()
     ans_only = " ".join(a for _, a in (followup_qa or [])).lower()
+    qa_q_txt = " ".join(q for q, _ in (followup_qa or [])).lower()
     has_maid = "yes" in str(state.get("daily_maid", "")).lower()
     recent_clean = any(
         b.get("category") == "Cleaning & Pest Control" and int(b.get("days_ago", 999)) <= 45
         for b in state.get("past_bookings", [])
     )
 
+    # 1. URGENT ISSUES: Never delay urgent needs for clubbing or multi-turn discovery!
+    if not has_image and _is_urgent_issue(msg):
+        is_app_urg = any(w in msg for w in ("ro", "purifier", "ac", "geyser", "washing machine", "fridge", "chimney"))
+        cat = "AC & Appliance Repair" if is_app_urg else "Electrician, Plumber & Carpenter"
+        trade = _detect_chore_trade(msg)
+        svc_map = {
+            "plumbing": "Urgent Plumbing Repair (Active Leak / Pipe Fix)",
+            "electrical": "Urgent Electrical Repair (Safety / Fault Check)",
+            "carpentry": "Urgent Carpentry / Door Lock Repair",
+        }
+        svc = "Urgent Appliance Inspection & Repair" if is_app_urg else svc_map.get(trade, "Urgent Home Repair Visit")
+        return {
+            "tool": "recommend_cross_category_next",
+            "args": {
+                "headline": f"Handle this urgent issue right away: {svc}",
+                "recommendations": [
+                    {
+                        "category": cat,
+                        "service_name": svc,
+                        "why_now": "Because this issue is urgent or affects home safety/daily use, do not delay it to club other chores.",
+                        "usually_included": CORE_CATEGORIES[cat]["usually_included"][0],
+                        "usually_extra": CORE_CATEGORIES[cat]["usually_extra"][0],
+                    }
+                ],
+                "intentionally_skipped": "Skipped clubbing delays and unrelated add-ons so you can resolve this urgent issue immediately.",
+                "context_signals_used": ["Urgent issue reported", "No clubbing delay applied"],
+            },
+            "model_used": f"fallback ({reason})",
+            "latency_ms": 0,
+        }
+
     if followup_qa:
+        is_chore_flow = any(
+            w in (msg + " " + qa_q_txt)
+            for w in ("tap", "pipe", "switch", "hinge", "door", "lock", "chore", "plumb", "electr", "carpent", "dripping", "loose", "small fix", "flush", "drain")
+        )
+        if is_chore_flow:
+            trade = _detect_chore_trade(msg + " " + qa_q_txt)
+            trade_label = {"plumbing": "Plumber", "electrical": "Electrician", "carpentry": "Carpenter"}.get(trade, "Handyman")
+            svc_base = {
+                "plumbing": "Kitchen / Bathroom Tap & Plumbing Repair",
+                "electrical": "Switch / Electrical Fixture Repair",
+                "carpentry": "Door Hinge / Carpentry Repair",
+            }.get(trade, "Single Small Home Repair")
+
+            # Check urgency reported in follow-up
+            if _is_urgent_issue(ans_only):
+                return {
+                    "tool": "recommend_cross_category_next",
+                    "args": {
+                        "headline": f"Book this urgent {trade_label.lower()} fix directly",
+                        "recommendations": [
+                            {
+                                "category": "Electrician, Plumber & Carpenter",
+                                "service_name": svc_base,
+                                "why_now": "You noted this issue is urgent, so handle it directly without waiting to club extra tasks.",
+                                "usually_included": CORE_CATEGORIES["Electrician, Plumber & Carpenter"]["usually_included"][0],
+                                "usually_extra": CORE_CATEGORIES["Electrician, Plumber & Carpenter"]["usually_extra"][0],
+                            }
+                        ],
+                        "intentionally_skipped": "Skipped delaying for additional chores because you flagged this as urgent.",
+                        "context_signals_used": [f"Urgent follow-up answer: {ans_only[:90]}"],
+                    },
+                    "model_used": f"fallback ({reason})",
+                    "latency_ms": 0,
+                }
+
+            # Extract any confirmed additional compatible tasks from discovery answers
+            extra_tasks: list[str] = []
+            no_markers = ("no,", "no ", "none", "only the original", "just the original", "everything else is fine", "not urgent", "not sure")
+            for q_text, ans_text in followup_qa:
+                ql = q_text.lower()
+                al = ans_text.strip().lower()
+                if "urgent" in ql or "safety" in ql or "security" in ql:
+                    continue
+                if al and not any(al.startswith(m) or m in al for m in no_markers):
+                    extra_tasks.append(ans_text.strip())
+
+            if extra_tasks:
+                return {
+                    "tool": "plan_smart_clubbing",
+                    "args": {
+                        "headline": f"Combine your {trade_label.lower()} fixes into one visit",
+                        "clubbing_rationale": (
+                            f"Same-trade 1-visit club: one {trade_label.lower()} can resolve your original fix "
+                            f"along with the additional compatible task(s) you confirmed in the same visit."
+                        ),
+                        "recommended_club_items": [
+                            {
+                                "category": "Electrician, Plumber & Carpenter",
+                                "service_name": f"{svc_base} + " + "; ".join(extra_tasks[:2]),
+                                "why_it_fits_your_home": "All selected tasks belong to the same trade and were confirmed by you during discovery.",
+                                "usually_included": "Diagnosis, tightening, washer/standard fixture labor for the booked tasks.",
+                                "usually_extra": "Spare parts, branded valves/switches, or extra fixtures added on-site.",
+                            }
+                        ],
+                        "intentionally_skipped": "Skipped unrelated cleaning, painting, or appliance trades so only one specialist visits.",
+                        "before_pro_arrives_tip": "List every task upfront in the booking notes and confirm spare-part costs before approving replacements.",
+                        "context_signals_used": [f"Original chore + {len(extra_tasks)} confirmed compatible task(s)"],
+                    },
+                    "model_used": f"fallback ({reason})",
+                    "latency_ms": 0,
+                }
+
+            # No additional compatible tasks found: DO NOT block the user's legitimate original need!
+            return {
+                "tool": "recommend_cross_category_next",
+                "args": {
+                    "headline": f"No extra chores needed: you can consider booking {svc_base} directly",
+                    "recommendations": [
+                        {
+                            "category": "Electrician, Plumber & Carpenter",
+                            "service_name": svc_base,
+                            "why_now": (
+                                "Since no other compatible tasks came up in your home, you do not need to add unnecessary extras. "
+                                "You can go ahead and book this standalone repair whenever you want it fixed."
+                            ),
+                            "usually_included": "Diagnosis, minor tightening, washer replacement, and standard fixture labor.",
+                            "usually_extra": "Replacement spare parts or branded tap/cartridge components if needed (confirm upfront).",
+                        }
+                    ],
+                    "intentionally_skipped": "Zero unnecessary add-ons or unrelated trades suggested since no other tasks were needed.",
+                    "context_signals_used": ["Original single chore confirmed", "Discovery found no additional compatible tasks"],
+                },
+                "model_used": f"fallback ({reason})",
+                "latency_ms": 0,
+            }
+
         is_recent = any(w in ans_only for w in ("within the last 3", "1–3", "1-3", "2 months", "3 months", "last month", "recently"))
         is_overdue = any(w in ans_only for w in ("over a year", "never", "6–12", "6-12", "more than", "not sure", "1 year", "long time"))
         has_symptom = any(w in ans_only for w in ("weak", "noise", "leak", "smell", "taste", "red light", "slow", "not cooling", "dust", "issue", "problem", "bad"))
@@ -648,45 +898,79 @@ def _fallback_response(
             "latency_ms": 0,
         }
 
-    if any(w in msg for w in ("one tap", "dripping", "single", "just one", "loose switch", "small fix", "plumbing", "tap")):
-        handyman_chores = [
-            c for c in state.get("pending_chores", [])
-            if any(k in c.lower() for k in ("tap", "pipe", "switch", "leak", "hinge", "door", "wiring", "socket", "flush", "sink", "plumb", "electr"))
-        ]
-        if len(handyman_chores) >= 2:
+    if any(w in msg for w in ("one tap", "dripping", "loose tap", "single", "just one", "loose switch", "small fix", "plumbing", "tap", "hinge", "pending small-chores", "pending chores", "loose kitchen")):
+        trade = _detect_chore_trade(msg + " " + " ".join(state.get("pending_chores", [])))
+        trade_keywords = {
+            "plumbing": ("tap", "pipe", "leak", "flush", "basin", "sink", "plumb", "shower", "drain", "jet spray", "faucet"),
+            "electrical": ("switch", "socket", "wire", "wiring", "mcb", "bulb", "light", "fan", "electr", "regulator"),
+            "carpentry": ("hinge", "door", "drawer", "lock", "latch", "cabinet", "shelf", "curtain", "carpent", "handle"),
+            "general": ("tap", "pipe", "switch", "leak", "hinge", "door", "wiring", "socket", "flush", "sink", "plumb", "electr", "carpent"),
+        }
+        kws = trade_keywords.get(trade, trade_keywords["general"])
+        matching_chores = [c for c in state.get("pending_chores", []) if any(k in c.lower() for k in kws)]
+        if len(matching_chores) >= 2:
+            trade_name = {"plumbing": "plumbing", "electrical": "electrical", "carpentry": "carpentry"}.get(trade, "handyman")
             return {
                 "tool": "plan_smart_clubbing",
                 "args": {
-                    "headline": "Club your pending plumbing/electrical fixes into one visit",
-                    "clubbing_rationale": "Same-specialist handyman visit: combining 2+ small plumbing/electrical fixes avoids paying standalone visit overhead for one tiny tap.",
+                    "headline": f"Club your {len(matching_chores)} compatible {trade_name} fixes into one visit",
+                    "clubbing_rationale": f"Same-specialist {trade_name} visit: combining these compatible tasks resolves them together in a single visit.",
                     "recommended_club_items": [
                         {
                             "category": "Electrician, Plumber & Carpenter",
-                            "service_name": "Bundled Small Fixes (" + ", ".join(handyman_chores[:2]) + ")",
-                            "why_it_fits_your_home": "Matches the small handyman chores you already saved, handled in one visit.",
+                            "service_name": "Bundled Same-Pro Fixes (" + ", ".join(matching_chores[:3]) + ")",
+                            "why_it_fits_your_home": "Matches the compatible chores already saved in your Pending Chores list for one specialist.",
                             "usually_included": "Diagnosis, tightening, washer change, and standard labor for booked items.",
-                            "usually_extra": "Spare parts, branded valves, or additional fixtures added on-site.",
+                            "usually_extra": "Spare parts, branded valves/fixtures, or extra items added on-site.",
                         }
                     ],
-                    "intentionally_skipped": "Skipped cleaning and appliance categories since they require different specialists.",
+                    "intentionally_skipped": "Skipped unrelated cleaning and appliance categories since they require different specialists.",
                     "before_pro_arrives_tip": "List every minor fixture upfront so the technician brings basic washers/screws and quotes parts clearly before replacing.",
-                    "context_signals_used": [f"Matching handyman chores: {len(handyman_chores)}"],
+                    "context_signals_used": [f"Compatible saved {trade_name} chores: {len(matching_chores)}"],
                 },
                 "model_used": f"fallback ({reason})",
                 "latency_ms": 0,
             }
+        # Single non-urgent chore: run 3-4 lightweight same-trade discovery questions instead of blocking or telling user to wait!
+        qs = _build_chore_discovery_questions(trade)
+        trade_pro = {"plumbing": "plumber", "electrical": "electrician", "carpentry": "carpenter"}.get(trade, "technician")
         return {
-            "tool": "advise_no_booking_needed",
+            "tool": "ask_clarifying_followup",
             "args": {
-                "headline": "Hold off on booking UC just for one tiny fix",
-                "verdict_type": "SAVE_TO_CLUB_LATER",
-                "plain_explanation": (
-                    "For a single small job like one dripping tap, booking a standalone visit often isn't worth "
-                    "the platform and visit overhead. Save it to your Pending Chores list until 2 to 3 small handyman tasks add up."
+                "headline": f"Quick check: any other small {trade_pro} fixes to club in one visit?",
+                "why_asking": (
+                    f"Before you book a {trade_pro} for just this one task, let's check if any other compatible "
+                    "household fixes are due. If not, you can still go ahead and book this fix directly."
                 ),
-                "diy_or_next_step": "Check if the tap aerator or handle screw is just loose. Once another small plumbing or electrical chore comes up, club them in one visit.",
-                "suggested_chore_to_save": "Dripping kitchen tap fix",
-                "context_signals_used": ["Single small plumbing/handyman job", "Zero unrelated cleaning pushed"],
+                "questions": qs,
+                "context_signals_used": [f"Single small {trade} chore", "Running same-trade discovery instead of blocking"],
+            },
+            "model_used": f"fallback ({reason})",
+            "latency_ms": 0,
+        }
+
+    # On a genuinely blank profile without enough info, ask clarifying questions instead of assuming household setup!
+    if not followup_qa and not state.get("profile_completed"):
+        return {
+            "tool": "ask_clarifying_followup",
+            "args": {
+                "headline": "A few quick questions so I don't guess about your home",
+                "why_asking": "Your profile is blank right now, so sharing 3 quick details ensures I never assume your appliances, maid help, or past services.",
+                "questions": [
+                    {
+                        "question": "Which area of your home are you thinking about right now?",
+                        "options": ["Cleaning (bathroom, kitchen, sofa, or full home)", "Appliance check (AC, RO purifier, washing machine, geyser)", "Small repairs (tap, switch, door hinge)", "Just checking if anything is due"],
+                    },
+                    {
+                        "question": "When did you last get this type of service done?",
+                        "options": ["Within the last 1-3 months", "3-6 months ago", "Over 6 months ago / Never", "Not sure"],
+                    },
+                    {
+                        "question": "Are you noticing any specific issue or upcoming occasion?",
+                        "options": ["Yes, a specific issue or upcoming guests", "No issues right now, just checking"],
+                    },
+                ],
+                "context_signals_used": ["Blank profile (new user)", "Zero assumptions made"],
             },
             "model_used": f"fallback ({reason})",
             "latency_ms": 0,
@@ -761,10 +1045,13 @@ def run_homepulse_agent(
                 f"{ctx}\n\n"
                 f"USER REQUEST:\n{user_message.strip()}"
                 f"{qa_block}\n\n"
-                "Choose the single most helpful tool. Remember: NEVER suggest discounts/coupons or InstaHelp. "
-                "If key details like last-service timing or symptoms are missing and no follow-up answers exist yet, "
-                "call `ask_clarifying_followup` (max 2 short questions). Otherwise give a final decisive verdict and "
-                "honestly call `advise_no_booking_needed` if no booking is warranted right now."
+                "Choose the single most helpful tool. Remember: NEVER suggest discounts/coupons or InstaHelp, and NEVER assume "
+                "unshared facts on a blank profile. If the issue is URGENT, never delay for clubbing — recommend the focused urgent "
+                "service immediately. If the user has ONE small non-urgent chore and no follow-up answers exist yet, call "
+                "`ask_clarifying_followup` with 3 to 4 lightweight same-trade discovery questions (instead of telling them to wait). "
+                "If key appliance/profile facts are missing and no follow-up answers exist yet, call `ask_clarifying_followup`. "
+                "After follow-up answers exist, give a final decisive verdict: club compatible tasks if found, allow booking the "
+                "original legitimate service if no extra tasks were found, or call `advise_no_booking_needed` only when no service is genuinely needed."
             )
         }
     ]
@@ -906,11 +1193,11 @@ def get_contextual_service_tip(category: str, state: dict[str, Any]) -> dict[str
                 "suggested_prompt": f"I have these pending chores: {', '.join(chores)}. Should I book Electrician, Plumber & Carpenter now or wait to club more tasks?",
             }
         return {
-            "badge": "Small-Job Restraint Check",
+            "badge": "Smart Same-Pro Discovery",
             "badge_tone": "info",
-            "message": "For just 1 tiny fix (like a dripping tap), it often isn't worth a standalone booking. Club 2–3 small repairs into one visit, or snap a photo first!",
-            "club_idea": "Use HomePulse AI to run a 2-minute check before paying an inspection fee.",
-            "suggested_prompt": "Just one kitchen tap is dripping slowly. Is it worth booking Urban Company right now?",
+            "message": "Have 1 small fix (like a loose kitchen tap)? HomePulse AI can run 3–4 quick checks to spot compatible same-pro tasks to club, or let you book it directly.",
+            "club_idea": "Urgent leaks or electrical hazards are never delayed for clubbing.",
+            "suggested_prompt": "Just one kitchen tap is loose and dripping slowly. Can we check if any other compatible plumbing fixes make sense to club, or should I book just this?",
         }
 
     if category in ("Painting & Upgrade", "Wall Makeover"):
@@ -936,7 +1223,9 @@ def build_smart_reentry_nudge(state: dict[str, Any]) -> dict[str, str]:
     hh = state.get("household_type", "Your household")
     apps = state.get("appliances") or []
     pref = state.get("update_pref", "")
-    season = state.get("season", "this season")
+    season = state.get("season", "")
+    season_txt = season.lower() if (season and season != "Not shared yet") else "the upcoming season"
+    pref_txt = pref if (pref and pref != "Not shared yet") else "Home-matched upkeep alerts"
     past_cats = {b.get("category") for b in state.get("past_bookings", [])}
 
     if "RO Purifier" in apps and "AC & Appliance Repair" not in past_cats:
@@ -947,7 +1236,7 @@ def build_smart_reentry_nudge(state: dict[str, Any]) -> dict[str, str]:
         )
         prompt = "I got a home-matched reminder about my RO purifier. Do I actually need to service or change filters right now?"
     elif "AC" in apps and "AC & Appliance Repair" not in past_cats:
-        title = f"AC filter check ahead of {season.lower()}?"
+        title = f"AC filter check ahead of {season_txt}?"
         body = (
             f"Based on your {state.get('home_type', 'home')} setup ({hh}), an AC foam-jet check prevents weak cooling. "
             "Tap to check in 10 seconds whether your ACs need service or can wait."
@@ -963,8 +1252,8 @@ def build_smart_reentry_nudge(state: dict[str, Any]) -> dict[str, str]:
     else:
         title = "Quiet 45-day HomePulse check-in (Zero spam)"
         body = (
-            f"Tailored to your {state.get('home_type', 'home')} ({hh}) · Preference: {pref}. "
-            "Have 2–3 small home chores piling up? Tap to see if they are worth clubbing into one visit."
+            f"Tailored to your {state.get('home_type', 'home')} ({hh}) · Preference: {pref_txt}. "
+            "Have any small home chores coming up? Tap to check if any compatible same-pro tasks are worth clubbing."
         )
         prompt = "Based on my household profile and past bookings, is there anything genuinely worth checking in my home right now, or should I skip?"
 
