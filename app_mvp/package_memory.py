@@ -39,14 +39,14 @@ def compute_package_status(
     expiry_date: str,
     as_of: date | None = None,
 ) -> str:
-    """Derive package status cleanly from remaining visits and expiry date."""
-    remaining = compute_remaining_visits(total_visits, completed_visits)
-    if remaining <= 0:
-        return "Completed"
+    """Derive package status automatically from expiry date and remaining visits."""
     exp = _parse_iso_date(expiry_date)
     ref = as_of or date.today()
     if exp is not None and exp < ref:
         return "Expired"
+    remaining = compute_remaining_visits(total_visits, completed_visits)
+    if remaining <= 0:
+        return "Completed"
     return "Active"
 
 
@@ -83,11 +83,12 @@ def normalize_package(raw: dict[str, Any], as_of: date | None = None) -> dict[st
 
 
 def record_visit_completed(pkg: dict[str, Any], as_of: date | None = None) -> dict[str, Any]:
-    """Explicitly record 1 completed visit (never called automatically by AI)."""
+    """Explicitly record 1 completed visit (blocked if expired or already at 0 remaining)."""
     updated = copy.deepcopy(pkg)
     total = max(1, int(updated.get("total_visits", 1)))
     completed = max(0, int(updated.get("completed_visits", 0)))
-    if completed < total:
+    status = compute_package_status(total, completed, str(updated.get("expiry_date", "")), as_of=as_of)
+    if status != "Expired" and completed < total:
         updated["completed_visits"] = completed + 1
     return normalize_package(updated, as_of=as_of)
 
@@ -100,8 +101,8 @@ def get_sneha_test_persona() -> dict[str, Any]:
             "service_category": "Cleaning & Pest Control",
             "purchase_date": "2026-06-15",
             "total_visits": 2,
-            "completed_visits": 1,
-            "expiry_date": "2027-06-15",
+            "completed_visits": 2,
+            "expiry_date": "2026-12-11",
             "original_inclusions": [
                 "Floor machine scrubbing and sanitization (all rooms)",
                 "Exterior wiping of kitchen cabinets, countertops, and backsplash tiles",
